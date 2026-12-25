@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "net.eggc.ryoikumemo"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
@@ -22,10 +22,13 @@ android {
 
     buildTypes {
         debug {
+            val useFirebaseEmulator = providers.gradleProperty("useFirebaseEmulator").orNull == "true"
+            buildConfigField("boolean", "USE_FIREBASE_EMULATOR", useFirebaseEmulator.toString())
             enableUnitTestCoverage = true
             enableAndroidTestCoverage = true
         }
         release {
+            buildConfigField("boolean", "USE_FIREBASE_EMULATOR", "false")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

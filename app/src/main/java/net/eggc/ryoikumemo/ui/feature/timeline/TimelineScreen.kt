@@ -42,9 +42,9 @@ import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.StampType
 import net.eggc.ryoikumemo.data.TimelineRepository
 import net.eggc.ryoikumemo.ui.components.MonthSelector
-import java.time.Instant
+import net.eggc.ryoikumemo.ui.components.datePickerMillisToLocalDate
+import net.eggc.ryoikumemo.ui.components.toDatePickerMillis
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 private val BASE_MONTH = LocalDate.of(2020, 1, 1)
@@ -88,14 +88,14 @@ fun TimelineScreen(
 
     if (showJumpDatePicker) {
         val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = currentMonth.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            initialSelectedDateMillis = currentMonth.toDatePickerMillis()
         )
         DatePickerDialog(
             onDismissRequest = { showJumpDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->
-                        val selectedDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+                        val selectedDate = datePickerMillisToLocalDate(millis)
                         targetDate = selectedDate
                         onMonthChange(selectedDate)
                         showJumpDatePicker = false

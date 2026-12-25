@@ -46,6 +46,10 @@ import androidx.compose.ui.unit.dp
 import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.StampItem
 import net.eggc.ryoikumemo.data.TimelineRepository
+import net.eggc.ryoikumemo.ui.components.datePickerMillisToLocalDate
+import net.eggc.ryoikumemo.ui.components.replaceDate
+import net.eggc.ryoikumemo.ui.components.timestampToLocalDate
+import net.eggc.ryoikumemo.ui.components.toDatePickerMillis
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -76,19 +80,16 @@ fun StampEditScreen(
     }
 
     if (showDatePicker) {
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = timestamp)
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = timestampToLocalDate(timestamp).toDatePickerMillis()
+        )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    val selectedDate = Calendar.getInstance().apply {
-                        timeInMillis = datePickerState.selectedDateMillis!!
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        timestamp = replaceDate(timestamp, datePickerMillisToLocalDate(millis))
                     }
-                    val currentCalendar = Calendar.getInstance().apply {
-                        timeInMillis = timestamp
-                    }
-                    currentCalendar.set(selectedDate.get(Calendar.YEAR), selectedDate.get(Calendar.MONTH), selectedDate.get(Calendar.DAY_OF_MONTH))
-                    timestamp = currentCalendar.timeInMillis
                     showDatePicker = false
                 }) {
                     Text("OK")
