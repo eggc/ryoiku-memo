@@ -66,6 +66,9 @@ class MainViewModel(context: Context) : ViewModel() {
     private val _isCopyingStamp = MutableStateFlow(false)
     val isCopyingStamp: StateFlow<Boolean> = _isCopyingStamp.asStateFlow()
 
+    private val leaveGuard = LeaveGuard()
+    val isConfirmingDiscard: StateFlow<Boolean> = leaveGuard.isConfirming
+
     init {
         // Auth 状態の監視
         Firebase.auth.addAuthStateListener { auth ->
@@ -142,26 +145,42 @@ class MainViewModel(context: Context) : ViewModel() {
     }
 
     fun navigateTo(destination: AppDestinations) {
-        if (_currentDestination.value != destination) {
-            navigationHistory.push(_currentDestination.value)
-            _currentDestination.value = destination
+        if (_currentDestination.value == destination) return
+        leaveGuard.request {
+            // 編集画面は内容を破棄して離れるので、戻る先に残さない
+            if (_currentDestination.value != AppDestinations.EDIT_STAMP) {
+                navigationHistory.push(_currentDestination.value)
+            }
+            showDestination(destination)
         }
+    }
+
+    fun popBackStack() {
+        leaveGuard.request {
+            if (navigationHistory.isNotEmpty()) {
+                showDestination(navigationHistory.pop())
+            }
+        }
+    }
+
+    private fun showDestination(destination: AppDestinations) {
+        _currentDestination.value = destination
         if (destination != AppDestinations.EDIT_STAMP) {
             _editingStamp.value = null
             _isCopyingStamp.value = false
         }
     }
 
-    fun popBackStack(): Boolean {
-        if (navigationHistory.isNotEmpty()) {
-            _currentDestination.value = navigationHistory.pop()
-            if (_currentDestination.value != AppDestinations.EDIT_STAMP) {
-                _editingStamp.value = null
-                _isCopyingStamp.value = false
-            }
-            return true
-        }
-        return false
+    fun setUnsavedChanges(hasUnsavedChanges: Boolean) {
+        leaveGuard.hasUnsavedChanges = hasUnsavedChanges
+    }
+
+    fun discardChanges() {
+        leaveGuard.discard()
+    }
+
+    fun keepEditing() {
+        leaveGuard.keepEditing()
     }
 
     fun setEditingStamp(stamp: StampItem?) {
@@ -225,6 +244,7 @@ class MainViewModel(context: Context) : ViewModel() {
                 timestamp
             }
             timelineRepo.saveStamp(note.ownerId, note.id, currentStamp.type, noteText, saveTimestamp)
+            leaveGuard.hasUnsavedChanges = false
             _editingStamp.value = null
             _isCopyingStamp.value = false
             _currentDestination.value = AppDestinations.TIMELINE

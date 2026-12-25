@@ -33,7 +33,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.StampItem
 import net.eggc.ryoikumemo.data.TimelineRepository
+import net.eggc.ryoikumemo.ui.hasStampChanges
 import net.eggc.ryoikumemo.ui.components.datePickerMillisToLocalDate
 import net.eggc.ryoikumemo.ui.components.replaceDate
 import net.eggc.ryoikumemo.ui.components.timestampToLocalDate
@@ -63,6 +66,7 @@ fun StampEditScreen(
     timelineRepository: TimelineRepository,
     note: Note,
     isCopying: Boolean = false,
+    onUnsavedChangesChange: (Boolean) -> Unit = {},
     onBack: () -> Unit,
     onSave: (Long, String) -> Unit
 ) {
@@ -72,6 +76,12 @@ fun StampEditScreen(
     var showTimePicker by remember { mutableStateOf(false) }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var suggestionsExpanded by remember { mutableStateOf(false) }
+
+    val hasChanges = hasStampChanges(stampItem, timestamp, memoText)
+    SideEffect { onUnsavedChangesChange(hasChanges) }
+    DisposableEffect(Unit) {
+        onDispose { onUnsavedChangesChange(false) }
+    }
 
     LaunchedEffect(stampItem.type) {
         if (stampItem.type != net.eggc.ryoikumemo.data.StampType.MEMO) {

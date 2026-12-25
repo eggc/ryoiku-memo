@@ -19,11 +19,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -84,7 +86,27 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
     val editingStamp by viewModel.editingStamp.collectAsState()
     val isCopyingStamp by viewModel.isCopyingStamp.collectAsState()
 
+    val isConfirmingDiscard by viewModel.isConfirmingDiscard.collectAsState()
+
     val context = LocalContext.current
+
+    if (isConfirmingDiscard) {
+        AlertDialog(
+            onDismissRequest = { viewModel.keepEditing() },
+            title = { Text("変更を破棄") },
+            text = { Text("保存していない変更があります。破棄して移動しますか？") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.discardChanges() }) {
+                    Text("破棄する")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.keepEditing() }) {
+                    Text("編集を続ける")
+                }
+            }
+        )
+    }
 
     // システムの戻るボタンをハンドリング
     BackHandler(enabled = currentDestination != AppDestinations.TIMELINE) {
@@ -222,6 +244,7 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
                                 timelineRepository = timelineRepository,
                                 note = currentNote!!,
                                 isCopying = isCopyingStamp,
+                                onUnsavedChangesChange = { viewModel.setUnsavedChanges(it) },
                                 onBack = {
                                     viewModel.popBackStack()
                                 },
