@@ -57,6 +57,46 @@
 
 - Google ログインは Google のサーバーと通信するため、手元だけでは完結しない
 
+# 実機へのインストール
+
+Android Studio を使わずに、本番の Firebase につながるアプリを入れる手順。
+
+## 端末の準備 (初回だけ)
+
+1. 「設定」→「デバイス情報」で「ビルド番号」を7回タップし、開発者向けオプションを表示する
+2. 開発者向けオプションで「USB デバッグ」をオンにする
+3. データ転送に対応した USB ケーブルでつなぎ、端末に出る確認を許可する。充電専用のケーブルは使えない
+
+## 手順
+
+1. アプリを作る。JDK は Gradle が取得した 21 を指定する
+
+   ```bash
+   JAVA_HOME="$(echo "$HOME"/.gradle/jdks/*/jbrsdk_jcef-21*/Contents/Home)" ./gradlew :app:assembleDebug
+   ```
+
+2. 端末が `device` と表示されることを確認する
+
+   ```bash
+   ~/Library/Android/sdk/platform-tools/adb devices
+   ```
+
+3. 入れる。`-d` は USB でつないだ端末を指すので、仮想デバイスを起動していても実機に入る
+
+   ```bash
+   ~/Library/Android/sdk/platform-tools/adb -d install -r app/build/outputs/apk/debug/app-debug.apk
+   ```
+
+別の端末にも入れる場合は、つなぎ替えて手順 3 だけを実行する。
+
+## 注意
+
+- `-PuseFirebaseEmulator=true` は付けない。付けて作ったアプリは実機で使えない
+- `INSTALL_FAILED_UPDATE_INCOMPATIBLE` は、入っているアプリと署名が違う場合に出る。
+  匿名ログインのままアンインストールするとデータを開けなくなるので、先に Google アカウントと連携するか CSV で書き出す
+- `firestore.rules` を変えた場合は、先に本番へ反映する
+- 共同編集する端末は、まとめて更新する。古いアプリは新しい記録の種類を「メモ」として表示する
+
 # テスト
 
 ```bash
