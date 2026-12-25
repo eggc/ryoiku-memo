@@ -20,13 +20,16 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun MonthSelector(currentMonth: LocalDate, onMonthChange: (LocalDate) -> Unit, onMonthClick: () -> Unit = {}) {
+fun MonthSelector(
+    currentMonth: LocalDate,
+    onMonthChange: (LocalDate) -> Unit,
+    onMonthClick: () -> Unit = {},
+    modifier: Modifier = Modifier.fillMaxWidth(),
+) {
     val formatter = DateTimeFormatter.ofPattern("yyyy年 M月")
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
+        modifier = modifier.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

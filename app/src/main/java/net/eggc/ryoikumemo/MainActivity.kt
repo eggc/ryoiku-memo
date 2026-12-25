@@ -1,6 +1,10 @@
 package net.eggc.ryoikumemo
 
 import androidx.activity.viewModels
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.viewmodel.initializer
 import android.app.Activity
 import android.content.Intent
@@ -48,6 +52,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import net.eggc.ryoikumemo.ui.AppDestinations
 import net.eggc.ryoikumemo.ui.MainViewModel
+import net.eggc.ryoikumemo.ui.components.isShortScreen
 import net.eggc.ryoikumemo.ui.feature.memo.MemoScreen
 import net.eggc.ryoikumemo.ui.feature.note.NoteScreen
 import net.eggc.ryoikumemo.ui.feature.review.ReviewScreen
@@ -61,6 +66,7 @@ import net.eggc.ryoikumemo.ui.feature.timer.TimerScreen
 import net.eggc.ryoikumemo.ui.feature.timeline.TimelineScreen
 import net.eggc.ryoikumemo.ui.feature.tools.ToolsScreen
 import net.eggc.ryoikumemo.ui.theme.RyoikumemoTheme
+
 
 class MainActivity : ComponentActivity() {
     // 画面の回転などで Activity が作り直されても、状態を引き継ぐ
@@ -121,8 +127,24 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
         viewModel.popBackStack()
     }
 
+    // 横向きの端末は高さが足りないので、上のバーを無くしてナビゲーションを左端に置く
+    val isShort = isShortScreen()
+
     NavigationSuiteScaffold(
+        layoutType = if (isShort) {
+            NavigationSuiteType.NavigationRail
+        } else {
+            NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
+        },
         navigationSuiteItems = {
+            if (isShort) {
+                item(
+                    icon = { Icon(Icons.Filled.Book, contentDescription = "ノートを切り替え") },
+                    label = { Text(currentNote?.name ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    selected = currentDestination == AppDestinations.NOTE,
+                    onClick = { viewModel.navigateTo(AppDestinations.NOTE) }
+                )
+            }
             AppDestinations.entries.filter { it.icon != null }.forEach { dest ->
                 item(
                     icon = {
@@ -143,7 +165,10 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             topBar = {
-                if (currentDestination != AppDestinations.EDIT_STAMP && currentDestination != AppDestinations.STAMP_ADD) {
+                if (!isShort &&
+                    currentDestination != AppDestinations.EDIT_STAMP &&
+                    currentDestination != AppDestinations.STAMP_ADD
+                ) {
                     TopAppBar(
                         title = {
                             Row(
