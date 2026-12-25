@@ -129,6 +129,11 @@ class FirestoreNoteRepository(
             batch.delete(document.reference)
         }
 
+        val memos = noteRef.collection("memos").get().await()
+        for (document in memos.documents) {
+            batch.delete(document.reference)
+        }
+
         sharedId?.let { batch.delete(sharedNotesCollection.document(it)) }
         batch.delete(noteRef)
 
