@@ -20,12 +20,12 @@ class FirestoreNoteRepositoryTest {
     val emulatorRule = FirestoreEmulatorRule()
 
     private lateinit var repository: FirestoreNoteRepository
-    private lateinit var timelineRepository: FirestoreTimelineRepository
+    private lateinit var timelineDataSource: FirestoreTimelineDataSource
 
     @Before
     fun setUp() {
         repository = FirestoreNoteRepository(emulatorRule.db, emulatorRule.auth)
-        timelineRepository = FirestoreTimelineRepository(emulatorRule.db, emulatorRule.auth)
+        timelineDataSource = FirestoreTimelineDataSource(emulatorRule.db, emulatorRule.auth)
     }
 
     // --- Note Operations ---
@@ -81,16 +81,15 @@ class FirestoreNoteRepositoryTest {
     fun deleteNote_removesNoteAndTimeline() = runBlocking {
         val note = repository.createNote("To be deleted")
         val ownerId = emulatorRule.auth.currentUser!!.uid
-        // NoteRepository から分離されたため、TimelineRepository を使用してスタンプを保存
-        timelineRepository.saveStamp(ownerId, note.id, StampType.MEMO, "Memo", System.currentTimeMillis())
+        timelineDataSource.saveStamps(ownerId, note.id, listOf(StampItem(System.currentTimeMillis(), StampType.MEMO, "Memo")))
 
         repository.deleteNote(note.id)
 
         val notes = repository.getNotes()
         assertTrue(notes.isEmpty())
 
-        // 削除後にタイムラインが空になっていることを TimelineRepository で確認
-        val items = timelineRepository.getAllStampItems(ownerId, note.id)
+        // 削除後にタイムラインが空になっていることを確認
+        val items = timelineDataSource.getAllStampItems(ownerId, note.id)
         assertTrue("Timeline should be cleared", items.isEmpty())
     }
 

@@ -1,81 +1,59 @@
 package net.eggc.ryoikumemo.data.local
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import net.eggc.ryoikumemo.data.StampItem
+import net.eggc.ryoikumemo.data.StampType
+import net.eggc.ryoikumemo.data.TimelineChanges
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
 class TimelineLocalDataSource(
     private val stampDao: TimelineStampDao,
-    private val syncStateDao: TimelineSyncStateDao,
+    private val cursorDao: TimelineCursorDao,
 ) {
     private fun monthRange(dateInMonth: LocalDate): Pair<Long, Long> {
         val startOfMonth = dateInMonth.with(TemporalAdjusters.firstDayOfMonth())
-        val endOfMonth = dateInMonth.with(TemporalAdjusters.lastDayOfMonth())
         val startTimestamp = startOfMonth.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val endTimestamp = endOfMonth.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val endTimestamp = startOfMonth.plusMonths(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
         return startTimestamp to endTimestamp
     }
 
-    private fun monthKey(dateInMonth: LocalDate): String {
-        val normalizedMonth = dateInMonth.with(TemporalAdjusters.firstDayOfMonth())
-        return "%04d-%02d".format(normalizedMonth.year, normalizedMonth.monthValue)
-    }
-
-    suspend fun listByMonth(ownerId: String, noteId: String, dateInMonth: LocalDate): List<StampItem> {
+    fun observeMonth(ownerId: String, noteId: String, dateInMonth: LocalDate): Flow<List<StampItem>> {
         val (startTimestamp, endTimestamp) = monthRange(dateInMonth)
-        return stampDao.listByMonth(ownerId, noteId, startTimestamp, endTimestamp).map { it.toModel() }
-    }
-
-    suspend fun replaceMonth(ownerId: String, noteId: String, dateInMonth: LocalDate, items: List<StampItem>) {
-        val (startTimestamp, endTimestamp) = monthRange(dateInMonth)
-        stampDao.deleteByMonth(ownerId, noteId, startTimestamp, endTimestamp)
-        if (items.isNotEmpty()) {
-            val syncedAt = System.currentTimeMillis()
-            stampDao.upsertAll(
-                items.map {
-                    it.toEntity(
-                        ownerId = ownerId,
-                        noteId = noteId,
-                        localSyncedAt = syncedAt,
-                        remoteUpdatedAt = it.remoteUpdatedAt,
-                    )
-                }
-            )
-        }
+        return stampDao.observeByMonth(ownerId, noteId, startTimestamp, endTimestamp)
+            .map { entities -> entities.map { it.toModel() } }
     }
 
     suspend fun getByTimestamp(ownerId: String, noteId: String, timestamp: Long): StampItem? {
         return stampDao.getByTimestamp(ownerId, noteId, timestamp)?.toModel()
     }
 
-    suspend fun upsert(ownerId: String, noteId: String, item: StampItem) {
-        stampDao.upsert(item.toEntity(ownerId, noteId, localSyncedAt = System.currentTimeMillis(), remoteUpdatedAt = item.remoteUpdatedAt))
+    suspend fun getNoteSuggestions(ownerId: String, noteId: String, type: StampType): List<String> {
+        return stampDao.listRecentNotes(ownerId, noteId, type.name)
     }
 
     suspend fun upsertAll(ownerId: String, noteId: String, items: List<StampItem>) {
         if (items.isEmpty()) return
-        val syncedAt = System.currentTimeMillis()
-        stampDao.upsertAll(items.map { it.toEntity(ownerId, noteId, localSyncedAt = syncedAt, remoteUpdatedAt = it.remoteUpdatedAt) })
+        stampDao.upsertAll(items.map { it.toEntity(ownerId, noteId) })
     }
 
     suspend fun deleteByTimestamp(ownerId: String, noteId: String, timestamp: Long) {
         stampDao.deleteByTimestamp(ownerId, noteId, timestamp)
     }
 
-    suspend fun getLastServerRevision(ownerId: String, noteId: String, dateInMonth: LocalDate): Long? {
-        return syncStateDao.get(ownerId, noteId, monthKey(dateInMonth))?.lastServerSyncAt
+    suspend fun getCursor(ownerId: String, noteId: String): Long? {
+        return cursorDao.get(ownerId, noteId)
     }
 
-    suspend fun upsertMonthSyncRevision(ownerId: String, noteId: String, dateInMonth: LocalDate, revision: Long) {
-        syncStateDao.upsert(
-            TimelineSyncStateEntity(
-                ownerId = ownerId,
-                noteId = noteId,
-                monthKey = monthKey(dateInMonth),
-                lastPolledAt = System.currentTimeMillis(),
-                lastServerSyncAt = revision,
-            )
-        )
+    /** サーバーの差分を反映する。途中で終了しても取り直せるように、cursor は最後に進める */
+    suspend fun apply(ownerId: String, noteId: String, changes: TimelineChanges) {
+        upsertAll(ownerId, noteId, changes.upserts)
+        changes.deletedTimestamps.forEach { deleteByTimestamp(ownerId, noteId, it) }
+        changes.cursor?.let {
+            val current = cursorDao.get(ownerId, noteId) ?: 0L
+            cursorDao.upsert(TimelineCursorEntity(ownerId, noteId, maxOf(current, it)))
+        }
     }
 }

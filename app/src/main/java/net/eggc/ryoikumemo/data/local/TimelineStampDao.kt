@@ -29,39 +29,6 @@ interface TimelineStampDao {
         SELECT * FROM timeline_stamps
         WHERE owner_id = :ownerId
           AND note_id = :noteId
-          AND timestamp >= :startTimestamp
-          AND timestamp < :endTimestamp
-        ORDER BY timestamp DESC
-        """
-    )
-    suspend fun listByMonth(
-        ownerId: String,
-        noteId: String,
-        startTimestamp: Long,
-        endTimestamp: Long,
-    ): List<TimelineStampEntity>
-
-    @Query(
-        """
-        DELETE FROM timeline_stamps
-        WHERE owner_id = :ownerId
-          AND note_id = :noteId
-          AND timestamp >= :startTimestamp
-          AND timestamp < :endTimestamp
-        """
-    )
-    suspend fun deleteByMonth(
-        ownerId: String,
-        noteId: String,
-        startTimestamp: Long,
-        endTimestamp: Long,
-    )
-
-    @Query(
-        """
-        SELECT * FROM timeline_stamps
-        WHERE owner_id = :ownerId
-          AND note_id = :noteId
           AND timestamp = :timestamp
         LIMIT 1
         """
@@ -91,4 +58,18 @@ interface TimelineStampDao {
         noteId: String,
         timestamp: Long,
     )
+
+    @Query(
+        """
+        SELECT note FROM timeline_stamps
+        WHERE owner_id = :ownerId
+          AND note_id = :noteId
+          AND type = :type
+          AND TRIM(note) != ''
+        GROUP BY note
+        ORDER BY MAX(timestamp) DESC
+        LIMIT 10
+        """
+    )
+    suspend fun listRecentNotes(ownerId: String, noteId: String, type: String): List<String>
 }

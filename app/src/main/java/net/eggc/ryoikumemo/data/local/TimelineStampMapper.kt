@@ -13,16 +13,10 @@ fun TimelineStampEntity.toModel(): StampItem {
         },
         note = note,
         operatorName = operatorName,
-        remoteUpdatedAt = remoteUpdatedAt,
     )
 }
 
-fun StampItem.toEntity(
-    ownerId: String,
-    noteId: String,
-    localSyncedAt: Long? = null,
-    remoteUpdatedAt: Long? = null,
-): TimelineStampEntity {
+fun StampItem.toEntity(ownerId: String, noteId: String): TimelineStampEntity {
     return TimelineStampEntity(
         ownerId = ownerId,
         noteId = noteId,
@@ -30,7 +24,5 @@ fun StampItem.toEntity(
         type = type.name,
         note = note,
         operatorName = operatorName,
-        localSyncedAt = localSyncedAt,
-        remoteUpdatedAt = remoteUpdatedAt,
     )
 }
