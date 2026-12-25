@@ -1,0 +1,54 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 共通の判定関数
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isSubscribed(userId, noteId) {
+      let note = get(/databases/$(database)/documents/users/$(userId)/notes/$(noteId)).data;
+      let user = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return request.auth != null &&
+             note.sharedId != null &&
+             user.subscribedNoteIds.hasAny([note.sharedId]);
+    }
+
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /notes/{noteId} {
+        // ノート自体も共有ユーザーが読み取れるようにしておく（リスト表示等で必要）
+        allow read: if isOwner(userId) || isSubscribed(userId, noteId);
+        allow write: if isOwner(userId);
+
+        match /timeline/{itemId} {
+          allow read, write: if isOwner(userId) || isSubscribed(userId, noteId);
+        }
+
+        match /timeline_meta/{monthId} {
+          allow read, write: if isOwner(userId) || isSubscribed(userId, noteId);
+        }
+
+        match /tasks/{taskId} {
+          allow read, write: if isOwner(userId) || isSubscribed(userId, noteId);
+        }
+      }
+    }
+
+    match /sharedNotes/{sharedId} {
+      // ID を指定した取得だけを許可し、一覧取得は禁止する
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid;
+      allow delete: if request.auth != null
+        && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}
