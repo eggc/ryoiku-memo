@@ -10,13 +10,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import net.eggc.ryoikumemo.data.AppPreferences
 import net.eggc.ryoikumemo.data.Note
+import net.eggc.ryoikumemo.data.StampType
 import net.eggc.ryoikumemo.data.TimelineRepository
 import net.eggc.ryoikumemo.ui.components.MonthSelector
 import net.eggc.ryoikumemo.ui.feature.graph.GraphMonthPage
+import net.eggc.ryoikumemo.ui.feature.graph.SLEEP_TYPES
+import net.eggc.ryoikumemo.ui.feature.timeline.TimelineFilterBar
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
@@ -50,13 +58,30 @@ fun ReviewScreen(
         }
     }
 
+    val context = LocalContext.current
+    val appPreferences = remember { AppPreferences(context) }
+    val hiddenStampTypes = remember { appPreferences.getHiddenStampTypes() }
+    var selectedTypes by remember {
+        val saved = appPreferences.getGraphStampTypes()
+        mutableStateOf(StampType.entries.filter { it.name in saved && it.name !in hiddenStampTypes }.toSet())
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         MonthSelector(currentMonth = currentMonth, onMonthChange = onMonthChange)
 
         Text(
-            text = "睡眠グラフ",
+            text = "睡眠・活動グラフ",
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+
+        TimelineFilterBar(
+            selectedFilters = selectedTypes,
+            hiddenStampTypes = hiddenStampTypes + SLEEP_TYPES.map { it.name },
+            onFilterChange = { types ->
+                selectedTypes = types
+                appPreferences.saveGraphStampTypes(types.map { it.name }.toSet())
+            },
         )
 
         HorizontalPager(
@@ -67,7 +92,8 @@ fun ReviewScreen(
             GraphMonthPage(
                 timelineRepository = timelineRepository,
                 note = note,
-                month = month
+                month = month,
+                selectedTypes = selectedTypes,
             )
         }
     }

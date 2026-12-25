@@ -53,7 +53,7 @@ fun ToolsScreen(
         )
 
         ToolItemCard(
-            label = "睡眠グラフ",
+            label = "睡眠・活動グラフ",
             icon = {
                 Icon(
                     imageVector = Icons.Default.AutoStories,
