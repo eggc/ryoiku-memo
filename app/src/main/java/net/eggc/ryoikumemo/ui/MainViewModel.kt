@@ -13,9 +13,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import net.eggc.ryoikumemo.data.AppPreferences
+import net.eggc.ryoikumemo.data.FirestoreMemoRepository
 import net.eggc.ryoikumemo.data.FirestoreNoteRepository
 import net.eggc.ryoikumemo.data.FirestoreTimelineDataSource
 import net.eggc.ryoikumemo.data.FirestoreTaskRepository
+import net.eggc.ryoikumemo.data.MemoRepository
 import net.eggc.ryoikumemo.data.SyncedTimelineRepository
 import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.NoteRepository
@@ -43,6 +45,9 @@ class MainViewModel(context: Context) : ViewModel() {
 
     private val _taskRepository = MutableStateFlow<TaskRepository>(createTaskRepository())
     val taskRepository: StateFlow<TaskRepository> = _taskRepository.asStateFlow()
+
+    private val _memoRepository = MutableStateFlow<MemoRepository>(createMemoRepository())
+    val memoRepository: StateFlow<MemoRepository> = _memoRepository.asStateFlow()
 
     private val _currentNote = MutableStateFlow<Note?>(null)
     val currentNote: StateFlow<Note?> = _currentNote.asStateFlow()
@@ -77,6 +82,7 @@ class MainViewModel(context: Context) : ViewModel() {
             _noteRepository.value = createNoteRepository()
             _timelineRepository.value = createTimelineRepository()
             _taskRepository.value = createTaskRepository()
+            _memoRepository.value = createMemoRepository()
             refreshNotes()
         }
     }
@@ -95,6 +101,10 @@ class MainViewModel(context: Context) : ViewModel() {
         val remote = FirestoreTimelineDataSource(Firebase.firestore, Firebase.auth)
         val local = TimelineLocalDataSource(localDb.timelineStampDao(), localDb.timelineCursorDao())
         return SyncedTimelineRepository(remote, local, viewModelScope)
+    }
+
+    private fun createMemoRepository(): MemoRepository {
+        return FirestoreMemoRepository(Firebase.firestore)
     }
 
     private fun createTaskRepository(): TaskRepository {
@@ -176,6 +186,11 @@ class MainViewModel(context: Context) : ViewModel() {
             _editingStamp.value = null
             _isCopyingStamp.value = false
         }
+    }
+
+    /** 画面の中の移動でも、未保存の変更を捨てる前に確認する */
+    fun requestLeave(action: () -> Unit) {
+        leaveGuard.request(action)
     }
 
     fun setUnsavedChanges(hasUnsavedChanges: Boolean) {

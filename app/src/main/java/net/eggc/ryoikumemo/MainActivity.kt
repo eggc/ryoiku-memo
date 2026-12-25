@@ -48,6 +48,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import net.eggc.ryoikumemo.ui.AppDestinations
 import net.eggc.ryoikumemo.ui.MainViewModel
+import net.eggc.ryoikumemo.ui.feature.memo.MemoScreen
 import net.eggc.ryoikumemo.ui.feature.note.NoteScreen
 import net.eggc.ryoikumemo.ui.feature.review.ReviewScreen
 import net.eggc.ryoikumemo.ui.feature.settings.PrivacyPolicyScreen
@@ -86,6 +87,7 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
     val noteRepository by viewModel.noteRepository.collectAsState()
     val timelineRepository by viewModel.timelineRepository.collectAsState()
     val taskRepository by viewModel.taskRepository.collectAsState()
+    val memoRepository by viewModel.memoRepository.collectAsState()
     val currentNote by viewModel.currentNote.collectAsState()
     val allNotes by viewModel.allNotes.collectAsState()
     val selectedMonth by viewModel.selectedMonth.collectAsState()
@@ -207,12 +209,21 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
                     AppDestinations.TOOLS -> ToolsScreen(
                         modifier = Modifier.padding(innerPadding),
                         onTaskClick = { viewModel.navigateTo(AppDestinations.TASK) },
+                        onMemoClick = { viewModel.navigateTo(AppDestinations.MEMO) },
                         onSleepGraphClick = { viewModel.navigateTo(AppDestinations.REVIEW) },
                         onTimerClick = { viewModel.navigateTo(AppDestinations.TIMER) }
                     )
 
                     AppDestinations.TIMER -> TimerScreen(
                         modifier = Modifier.padding(innerPadding)
+                    )
+
+                    AppDestinations.MEMO -> MemoScreen(
+                        modifier = Modifier.padding(innerPadding),
+                        memoRepository = memoRepository,
+                        note = currentNote!!,
+                        onUnsavedChangesChange = { viewModel.setUnsavedChanges(it) },
+                        requestLeave = { viewModel.requestLeave(it) }
                     )
 
                     AppDestinations.TASK -> TaskScreen(

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CheckCircle
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 fun ToolsScreen(
     modifier: Modifier = Modifier,
     onTaskClick: () -> Unit,
+    onMemoClick: () -> Unit,
     onSleepGraphClick: () -> Unit,
     onTimerClick: () -> Unit,
 ) {
@@ -50,6 +52,18 @@ fun ToolsScreen(
                 )
             },
             onClick = onTaskClick
+        )
+
+        ToolItemCard(
+            label = "ストックメモ",
+            icon = {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.StickyNote2,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            onClick = onMemoClick
         )
 
         ToolItemCard(

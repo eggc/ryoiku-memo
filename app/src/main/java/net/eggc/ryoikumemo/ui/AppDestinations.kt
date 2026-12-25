@@ -21,5 +21,6 @@ enum class AppDestinations(
     PRIVACY_POLICY("プライバシーポリシー", null),
     GRAPH("グラフ", null),
     EDIT_STAMP("スタンプ編集", null),
-    STAMP_ADD("スタンプ追加", null)
+    STAMP_ADD("スタンプ追加", null),
+    MEMO("ストックメモ", null)
 }
