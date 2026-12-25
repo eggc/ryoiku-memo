@@ -1,5 +1,6 @@
 package net.eggc.ryoikumemo.ui.feature.timeline
 
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -45,6 +46,7 @@ import net.eggc.ryoikumemo.data.TimelineRepository
 import net.eggc.ryoikumemo.ui.components.MonthSelector
 import net.eggc.ryoikumemo.ui.components.StampTypeSetSaver
 import net.eggc.ryoikumemo.ui.components.datePickerMillisToLocalDate
+import net.eggc.ryoikumemo.ui.components.isShortScreen
 import net.eggc.ryoikumemo.ui.components.toDatePickerMillis
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -119,17 +121,31 @@ fun TimelineScreen(
     // 二重 Scaffold を解消するために Box で FAB を浮かせる
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            MonthSelector(
-                currentMonth = currentMonth,
-                onMonthChange = onMonthChange,
-                onMonthClick = { showJumpDatePicker = true }
-            )
-
-            TimelineFilterBar(
-                selectedFilters = selectedFilters,
-                hiddenStampTypes = hiddenStampTypes,
-                onFilterChange = { selectedFilters = it }
-            )
+            val monthSelector = @Composable { selectorModifier: Modifier ->
+                MonthSelector(
+                    currentMonth = currentMonth,
+                    onMonthChange = onMonthChange,
+                    onMonthClick = { showJumpDatePicker = true },
+                    modifier = selectorModifier,
+                )
+            }
+            val filterBar = @Composable { filterModifier: Modifier ->
+                TimelineFilterBar(
+                    selectedFilters = selectedFilters,
+                    hiddenStampTypes = hiddenStampTypes,
+                    onFilterChange = { selectedFilters = it },
+                    modifier = filterModifier,
+                )
+            }
+            if (isShortScreen()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    monthSelector(Modifier)
+                    filterBar(Modifier.weight(1f))
+                }
+            } else {
+                monthSelector(Modifier.fillMaxWidth())
+                filterBar(Modifier)
+            }
 
             HorizontalPager(
                 state = pagerState,
@@ -167,12 +183,13 @@ fun TimelineScreen(
 fun TimelineFilterBar(
     selectedFilters: Set<StampType>,
     hiddenStampTypes: Set<String>,
-    onFilterChange: (Set<StampType>) -> Unit
+    onFilterChange: (Set<StampType>) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val filterOptions = StampType.entries.filter { !hiddenStampTypes.contains(it.name) }
 
     LazyRow(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

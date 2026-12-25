@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -42,6 +43,7 @@ import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.StampType
 import net.eggc.ryoikumemo.data.TimelineRepository
 import net.eggc.ryoikumemo.ui.components.MonthSelector
+import net.eggc.ryoikumemo.ui.components.isShortScreen
 import net.eggc.ryoikumemo.ui.feature.graph.GraphMonthPage
 import net.eggc.ryoikumemo.ui.feature.graph.SLEEP_TYPES
 import net.eggc.ryoikumemo.ui.feature.graph.createGraphPdf
@@ -114,31 +116,47 @@ fun ReviewScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        MonthSelector(currentMonth = currentMonth, onMonthChange = onMonthChange)
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 16.dp),
-        ) {
-            Text(
-                text = "睡眠・活動グラフ",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.weight(1f)
+        val monthSelector = @Composable { selectorModifier: Modifier ->
+            MonthSelector(currentMonth = currentMonth, onMonthChange = onMonthChange, modifier = selectorModifier)
+        }
+        val filterBar = @Composable { filterModifier: Modifier ->
+            TimelineFilterBar(
+                selectedFilters = selectedTypes,
+                hiddenStampTypes = hiddenStampTypes + SLEEP_TYPES.map { it.name },
+                onFilterChange = { types ->
+                    selectedTypes = types
+                    appPreferences.saveGraphStampTypes(types.map { it.name }.toSet())
+                },
+                modifier = filterModifier,
             )
+        }
+        val printButton = @Composable {
             TextButton(onClick = { isChoosingOutput = true }) {
                 Icon(Icons.Default.Print, contentDescription = null)
                 Text("印刷", modifier = Modifier.padding(start = 4.dp))
             }
         }
-
-        TimelineFilterBar(
-            selectedFilters = selectedTypes,
-            hiddenStampTypes = hiddenStampTypes + SLEEP_TYPES.map { it.name },
-            onFilterChange = { types ->
-                selectedTypes = types
-                appPreferences.saveGraphStampTypes(types.map { it.name }.toSet())
-            },
-        )
+        if (isShortScreen()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                monthSelector(Modifier)
+                filterBar(Modifier.weight(1f))
+                printButton()
+            }
+        } else {
+            monthSelector(Modifier.fillMaxWidth())
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            ) {
+                Text(
+                    text = "睡眠・活動グラフ",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                printButton()
+            }
+            filterBar(Modifier)
+        }
 
         HorizontalPager(
             state = pagerState,
