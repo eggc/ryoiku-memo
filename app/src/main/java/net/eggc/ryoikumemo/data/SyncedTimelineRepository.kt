@@ -72,6 +72,10 @@ class SyncedTimelineRepository(
         return remote.getAllStampItems(ownerId, noteId)
     }
 
+    override suspend fun getStampItemsSince(ownerId: String, noteId: String, fromTimestamp: Long): List<StampItem> {
+        return local.getSince(ownerId, noteId, fromTimestamp)
+    }
+
     override suspend fun getStampItem(ownerId: String, noteId: String, timestamp: Long): StampItem? {
         return local.getByTimestamp(ownerId, noteId, timestamp)
     }

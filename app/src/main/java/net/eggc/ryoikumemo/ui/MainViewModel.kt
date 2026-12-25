@@ -189,8 +189,8 @@ class MainViewModel(context: Context) : ViewModel() {
         _isCopyingStamp.value = false
     }
 
-    fun startAddingStamp(type: StampType) {
-        _editingStamp.value = StampItem(System.currentTimeMillis(), type, "")
+    fun startAddingStamp(type: StampType, note: String = "", timestamp: Long = System.currentTimeMillis()) {
+        _editingStamp.value = StampItem(timestamp, type, note)
         _isEditingExisting.value = false
         _isCopyingStamp.value = false
         navigateTo(AppDestinations.EDIT_STAMP)

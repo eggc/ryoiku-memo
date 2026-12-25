@@ -234,6 +234,9 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
                         },
                         onStampSelected = { type ->
                             viewModel.startAddingStamp(type)
+                        },
+                        onShortcutSelected = { shortcut ->
+                            viewModel.startAddingStamp(shortcut.type, shortcut.note, shortcut.timestamp)
                         }
                     )
 

@@ -16,6 +16,14 @@ class AppPreferences(context: Context) {
         return prefs.getStringSet("hidden_stamp_types", emptySet()) ?: emptySet()
     }
 
+    fun saveHiddenShortcutSections(hiddenSections: Set<String>) {
+        prefs.edit().putStringSet("hidden_shortcut_sections", hiddenSections).apply()
+    }
+
+    fun getHiddenShortcutSections(): Set<String> {
+        return prefs.getStringSet("hidden_shortcut_sections", emptySet()) ?: emptySet()
+    }
+
     fun saveLastSelectedNote(note: Note) {
         prefs.edit().apply {
             putString("last_note_id", note.id)

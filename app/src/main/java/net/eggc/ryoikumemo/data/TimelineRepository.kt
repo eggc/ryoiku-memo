@@ -6,6 +6,7 @@ import java.time.LocalDate
 interface TimelineRepository {
     fun getTimelineItemsForMonthFlow(ownerId: String, noteId: String, dateInMonth: LocalDate): Flow<List<TimelineItem>>
     suspend fun getAllStampItems(ownerId: String, noteId: String): List<StampItem>
+    suspend fun getStampItemsSince(ownerId: String, noteId: String, fromTimestamp: Long): List<StampItem>
     suspend fun getStampItem(ownerId: String, noteId: String, timestamp: Long): StampItem?
     suspend fun getStampNoteSuggestions(ownerId: String, noteId: String, type: StampType): List<String>
     suspend fun saveStamp(ownerId: String, noteId: String, stampType: StampType, note: String, timestamp: Long = System.currentTimeMillis())

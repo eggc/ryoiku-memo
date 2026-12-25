@@ -149,6 +149,14 @@ class SyncedTimelineRepositoryTest {
     }
 
     @Test
+    fun getStampItemsSince_returnsOnlyNewerItems() = runBlocking<Unit> {
+        repository.saveStamp(ownerId, noteId, StampType.FUN, "old", 100L)
+        repository.saveStamp(ownerId, noteId, StampType.FUN, "new", 200L)
+
+        assertEquals(listOf("new"), repository.getStampItemsSince(ownerId, noteId, 200L).map { it.note })
+    }
+
+    @Test
     fun saveStamps_bulkSavesData() = runBlocking {
         repository.saveStamps(
             ownerId,
