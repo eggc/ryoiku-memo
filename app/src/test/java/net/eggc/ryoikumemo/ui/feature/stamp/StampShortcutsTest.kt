@@ -108,14 +108,4 @@ class StampShortcutsTest {
 
         assertEquals(emptyList<StampShortcut>(), result.frequent)
     }
-
-    @Test
-    fun avoidsTimestampOfExistingRecord() {
-        val result = build(
-            item(14, 7, StampType.WAKE_UP, ""),
-            item(21, 7, StampType.WAKE_UP, ""),
-        )
-
-        assertEquals(millis(21, 7) + 1, result.lastWeek.single().timestamp)
-    }
 }

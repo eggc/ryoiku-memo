@@ -57,10 +57,6 @@ fun buildStampShortcuts(
 
     val today: LocalDate = now.toLocalDate()
     val nowMillis = now.toMillis()
-    val usedTimestamps = items.map { it.timestamp }.toSet()
-    // 記録は日時で識別するため、同じ日時だと上書きしてしまう
-    fun unused(timestamp: Long) = generateSequence(timestamp) { it + 1 }.first { it !in usedTimestamps }
-
     // メモは毎回内容が違うので候補にしない
     val candidates = items.filter { it.type != StampType.MEMO && it.type.name !in hiddenTypes }
 
@@ -69,7 +65,7 @@ fun buildStampShortcuts(
         .sortedBy { it.timestamp }
         .map {
             val sameTimeToday = today.atTime(it.timestamp.toDateTime().toLocalTime()).toMillis()
-            StampShortcut(it.type, it.note, unused(sameTimeToday))
+            StampShortcut(it.type, it.note, sameTimeToday)
         }
 
     val from = today.minusDays(FREQUENT_DAYS).atStartOfDay().toMillis()
@@ -86,7 +82,7 @@ fun buildStampShortcuts(
         .map { (key, records) ->
             val time = usualTime(records.map { it.timestamp.toDateTime().toLocalTime() })
             val timestamp = time?.let { today.atTime(it).toMillis() } ?: nowMillis
-            StampShortcut(key.first, key.second, unused(timestamp), hasPresetTime = time != null)
+            StampShortcut(key.first, key.second, timestamp, hasPresetTime = time != null)
         }
 
     return StampShortcuts(lastWeek, frequent)

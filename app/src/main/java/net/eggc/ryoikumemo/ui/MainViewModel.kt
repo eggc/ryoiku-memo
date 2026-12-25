@@ -228,22 +228,12 @@ class MainViewModel(context: Context) : ViewModel() {
         val currentStamp = _editingStamp.value ?: return
         val note = _currentNote.value ?: return
         val timelineRepo = _timelineRepository.value
-        val isCopying = _isCopyingStamp.value
 
         viewModelScope.launch {
             if (_isEditingExisting.value) {
                 timelineRepo.deleteTimelineItem(note.ownerId, note.id, currentStamp)
             }
-            val saveTimestamp = if (isCopying) {
-                var candidate = timestamp
-                while (timelineRepo.getStampItem(note.ownerId, note.id, candidate) != null) {
-                    candidate += 1
-                }
-                candidate
-            } else {
-                timestamp
-            }
-            timelineRepo.saveStamp(note.ownerId, note.id, currentStamp.type, noteText, saveTimestamp)
+            timelineRepo.saveStamp(note.ownerId, note.id, currentStamp.type, noteText, timestamp)
             leaveGuard.hasUnsavedChanges = false
             _editingStamp.value = null
             _isCopyingStamp.value = false

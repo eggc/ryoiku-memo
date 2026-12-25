@@ -64,7 +64,7 @@ class CsvImportManager(
             }
 
             // 100件ずつのチャンクに分けて一括保存を実行
-            stampsToSave.chunked(100).forEach { chunk ->
+            assignUniqueTimestamps(stampsToSave).chunked(100).forEach { chunk ->
                 timelineRepository.saveStamps(targetNote.ownerId, targetNote.id, chunk)
             }
 

@@ -85,7 +85,10 @@ class SyncedTimelineRepository(
     }
 
     override suspend fun saveStamp(ownerId: String, noteId: String, stampType: StampType, note: String, timestamp: Long) {
-        saveStamps(ownerId, noteId, listOf(StampItem(timestamp, stampType, note, remote.operatorName)))
+        // 日時が記録の識別子なので、使われていれば別の記録を上書きしないようにずらす
+        var unused = timestamp
+        while (local.getByTimestamp(ownerId, noteId, unused) != null) unused += 1
+        saveStamps(ownerId, noteId, listOf(StampItem(unused, stampType, note, remote.operatorName)))
     }
 
     override suspend fun saveStamps(ownerId: String, noteId: String, stamps: List<StampItem>) {
