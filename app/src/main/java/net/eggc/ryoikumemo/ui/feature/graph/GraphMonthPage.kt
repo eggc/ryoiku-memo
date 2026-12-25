@@ -29,12 +29,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.TimelineRepository
-import net.eggc.ryoikumemo.data.StampItem
 import net.eggc.ryoikumemo.data.StampType
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 
 @Composable
 fun GraphMonthPage(
@@ -47,58 +43,7 @@ fun GraphMonthPage(
         timelineRepository.getTimelineItemsForMonthFlow(note.ownerId, note.id, month)
     }.collectAsState(initial = null)
 
-    val sleepData = remember(timelineItems) {
-        val items = timelineItems ?: emptyList()
-        val sleepWakeItems = items.filterIsInstance<StampItem>().filter {
-            it.type == StampType.SLEEP || it.type == StampType.WAKE_UP
-        }.sortedBy { it.timestamp }
-
-        val dailyData = mutableMapOf<Int, MutableList<StampItem>>()
-        for (item in sleepWakeItems) {
-            val date = Instant.ofEpochMilli(item.timestamp).atZone(ZoneId.systemDefault()).toLocalDate()
-            if (date.month == month.month && date.year == month.year) {
-                dailyData.getOrPut(date.dayOfMonth) { mutableListOf() }.add(item)
-            }
-        }
-
-        val processedData = mutableMapOf<Int, List<Pair<Float, Float>>>()
-        for ((day, dayItems) in dailyData) {
-            val intervals = mutableListOf<Pair<Float, Float>>()
-            var start: StampItem? = null
-            for (item in dayItems) {
-                if (item.type == StampType.SLEEP) {
-                    if (start != null) { // Previous sleep was not closed
-                        val startInstant = Instant.ofEpochMilli(start!!.timestamp).atZone(ZoneId.systemDefault())
-                        val endInstant = startInstant.toLocalDate().atTime(23, 59).atZone(ZoneId.systemDefault())
-                        val startMinutes = startInstant.hour * 60 + startInstant.minute
-                        val endMinutes = endInstant.hour * 60 + endInstant.minute
-                        intervals.add(Pair(startMinutes.toFloat(), endMinutes.toFloat()))
-                    }
-                    start = item
-                } else if (item.type == StampType.WAKE_UP) {
-                    val startInstant = if (start != null) {
-                        Instant.ofEpochMilli(start.timestamp).atZone(ZoneId.systemDefault())
-                    } else {
-                        Instant.ofEpochMilli(item.timestamp).atZone(ZoneId.systemDefault()).truncatedTo(ChronoUnit.DAYS)
-                    }
-                    val endInstant = Instant.ofEpochMilli(item.timestamp).atZone(ZoneId.systemDefault())
-                    val startMinutes = startInstant.hour * 60 + startInstant.minute
-                    val endMinutes = endInstant.hour * 60 + endInstant.minute
-                    intervals.add(Pair(startMinutes.toFloat(), endMinutes.toFloat()))
-                    start = null
-                }
-            }
-            if (start != null) { // Unclosed sleep at end of day
-                val startInstant = Instant.ofEpochMilli(start.timestamp).atZone(ZoneId.systemDefault())
-                val endInstant = startInstant.toLocalDate().atTime(23, 59).atZone(ZoneId.systemDefault())
-                val startMinutes = startInstant.hour * 60 + startInstant.minute
-                val endMinutes = endInstant.hour * 60 + endInstant.minute
-                intervals.add(Pair(startMinutes.toFloat(), endMinutes.toFloat()))
-            }
-            processedData[day] = intervals
-        }
-        processedData
-    }
+    val sleepData = remember(timelineItems) { buildSleepIntervals(timelineItems ?: emptyList(), month) }
 
     val marks = remember(timelineItems, selectedTypes) {
         buildGraphMarks(timelineItems ?: emptyList(), month, selectedTypes)

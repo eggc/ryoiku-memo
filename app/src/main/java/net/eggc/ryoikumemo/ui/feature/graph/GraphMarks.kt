@@ -6,6 +6,7 @@ import net.eggc.ryoikumemo.data.TimelineItem
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 
 /** 睡眠と起床は線で描くので、アイコンの対象にしない */
 val SLEEP_TYPES = setOf(StampType.SLEEP, StampType.WAKE_UP)
@@ -45,4 +46,39 @@ fun spreadPositions(positions: List<Float>, minGap: Float, max: Float): List<Flo
         limit = result[i] - minGap
     }
     return result
+}
+
+/**
+ * 日ごとの眠っていた区間を、0時からの分で返す。
+ * 起床の記録が無い睡眠はその日の終わりまで、睡眠の記録が無い起床は0時からとする。
+ */
+fun buildSleepIntervals(
+    items: List<TimelineItem>,
+    month: LocalDate,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Map<Int, List<Pair<Float, Float>>> {
+    fun minutes(time: ZonedDateTime) = (time.hour * 60 + time.minute).toFloat()
+    val endOfDay = (24 * 60 - 1).toFloat()
+
+    return items.filterIsInstance<StampItem>()
+        .filter { it.type in SLEEP_TYPES }
+        .sortedBy { it.timestamp }
+        .map { it.type to Instant.ofEpochMilli(it.timestamp).atZone(zone) }
+        .filter { (_, time) -> time.year == month.year && time.month == month.month }
+        .groupBy { (_, time) -> time.dayOfMonth }
+        .mapValues { (_, dayItems) ->
+            val intervals = mutableListOf<Pair<Float, Float>>()
+            var start: Float? = null
+            for ((type, time) in dayItems) {
+                if (type == StampType.SLEEP) {
+                    start?.let { intervals.add(it to endOfDay) }
+                    start = minutes(time)
+                } else {
+                    intervals.add((start ?: 0f) to minutes(time))
+                    start = null
+                }
+            }
+            start?.let { intervals.add(it to endOfDay) }
+            intervals
+        }
 }
