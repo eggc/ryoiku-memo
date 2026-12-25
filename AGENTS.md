@@ -7,7 +7,7 @@
 
 - **ノート**: 記録の基本単位。一人が複数のノートを管理でき、他のユーザーと「共同編集」が可能です。
 - **タイムライン**: メイン画面。ノート内の記録（旧スタンプ）を時系列で表示します。
-  - **リアルタイム同期**: `addSnapshotListener` を利用し、複数端末間での即座なデータ同期とオフラインキャッシュの活用を実現しています。
+  - **同期**: 月の表示時に取得します。他の端末の変更は、開き直すか引っ張って更新するまで反映されません（詳細は「タイムライン同期」）。
   - **フィルタリング**: 全ての記録種別ごとに表示を絞り込めます。フィルタ状態は月移動時も維持されます。
   - **タイムラインアイテム（旧名称スタンプ）**: 「ねる」「おきる」「メモ」「おでかけ」などのイベントを記録。
     - **詳細入力**: 記録時に日付・時刻・詳細を必ず確認・編集できるフローを採用。
@@ -17,7 +17,7 @@
   - **睡眠グラフ**: 睡眠・起床記録から睡眠時間を視覚化（月単位）します。
   - **タイマー**: 残り時間がパイで表示されるので視覚優位の特性を持った子供にもわかりやすいタイマーです。
 - **設定**
-  - **ログイン**: Firebase Auth (Google ログイン) を使用。非ログイン時は SharedPreferences によるローカル保存となります。
+  - **ログイン**: Firebase Auth を使用。Google ログインと匿名ログインがあり、どちらも Firestore に保存します。
   - **インポート・エクスポート**: ノート単位で CSV 形式の書き出し・取り込みが可能です。
 
 # 設計・構成の知見
@@ -48,27 +48,28 @@ net.eggc.ryoikumemo/
 │   ├── TimelineRepository.kt   # スタンプ・記録管理
 │   ├── TaskRepository.kt       # タスク管理
 │   ├── Firestore*.kt           # Firestore実装
-│   └── SharedPreferences*.kt   # ローカル保存実装
-└── domain/                 # ビジネスロジック (Manager類)
+│   ├── HybridTimelineRepository.kt  # Room と Firestore の併用
+│   ├── local/                  # Room
+│   └── AppPreferences.kt       # 端末の設定（SharedPreferences）
 ```
 
 ## テスト戦略
-- **Firestore エミュレータ**: `FirestoreEmulatorRule` を使用し、テスト実行時に自動的にデータをクリアしてエミュレータ上でテストを行います。
-  - **起動コマンド**: `firebase emulators:start`
-  - **UI確認**: `http://localhost:4000`
-- **ユニットテスト**: ロジックの検証は JVM 上で高速に実行します。
-  - **実行コマンド**: `./gradlew :app:testDebugUnitTest`
-- **インストルメンテーションテスト (Android Test)**: Repository 等、実機/エミュレータが必要なテスト。
-  - **実行コマンド**: `./gradlew :app:connectedDebugAndroidTest`
-- **カバレッジ (Jacoco)**:
-  - **実行コマンド**: `./gradlew :app:jacocoTestReport`
-  - レポート場所: `app/build/` 配下に作成します。
+エミュレータの起動やテストの実行手順は `README.md` を参照してください。
 
-## テストのローカル実行
+- **ユニットテスト**: ロジックの検証は JVM 上で高速に実行します。対象は `app/src/test/` です。
+- **インストルメンテーションテスト (Android Test)**: Repository 等、実機/エミュレータが必要なテスト。`FirestoreEmulatorRule` を使用し、テスト実行時にデータをクリアしてエミュレータ上で行います。
+- **カバレッジ (Jacoco)**: `./gradlew :app:jacocoTestReport`。レポートは `app/build/` 配下に作成します。
 
-1. Device Manager などを操作して Android のシミュレータを起動します。（または実機を接続します）
-2. `firebase emulators:start` により firebase のエミュレータを起動します。
-3. `./gradlew :app:jacocoTestReport` により全件テストを実行します。
+## セキュリティ
+- `firestore.rules` を正とします。コレクションやフィールド、共有の仕組みを変えるときは、ルールも見直してください。
+- `sharedNotes` は ID を指定した取得だけを許可します。一覧取得は許可しないでください。
+- このリポジトリは公開されています。未修正の脆弱性は、コードのコメント、コミットメッセージ、issue に書かないでください。
+
+## 開発の流れ
+- 課題は GitHub Projects の下書きで管理します。
+- commit と push は、指示があるときだけ行います。
+- PR は作りません。作業ブランチを `git merge --no-ff` で `main` に取り込みます。
+- 対応する Android は 8.0 (API 26) 以上です。
 
 ## UI/UX 方針
 - **一貫した操作感**:
