@@ -7,7 +7,7 @@
 
 - **ノート**: 記録の基本単位。一人が複数のノートを管理でき、他のユーザーと「共同編集」が可能です。
 - **タイムライン**: メイン画面。ノート内の記録（旧スタンプ）を時系列で表示します。
-  - **同期**: 月の表示時に取得します。他の端末の変更は、開き直すか引っ張って更新するまで反映されません（詳細は「タイムライン同期」）。
+  - **同期**: 表示中は他の端末の変更も自動で反映されます（詳細は「タイムライン同期」）。
   - **フィルタリング**: 全ての記録種別ごとに表示を絞り込めます。フィルタ状態は月移動時も維持されます。
   - **タイムラインアイテム（旧名称スタンプ）**: 「ねる」「おきる」「メモ」「おでかけ」などのイベントを記録。
     - **詳細入力**: 記録時に日付・時刻・詳細を必ず確認・編集できるフローを採用。
@@ -48,7 +48,7 @@ net.eggc.ryoikumemo/
 │   ├── TimelineRepository.kt   # スタンプ・記録管理
 │   ├── TaskRepository.kt       # タスク管理
 │   ├── Firestore*.kt           # Firestore実装
-│   ├── HybridTimelineRepository.kt  # Room と Firestore の併用
+│   ├── SyncedTimelineRepository.kt  # Room と Firestore の差分同期
 │   ├── local/                  # Room
 │   └── AppPreferences.kt       # 端末の設定（SharedPreferences）
 ```
@@ -87,35 +87,17 @@ net.eggc.ryoikumemo/
 - **エラーハンドリング**: Firestore の権限エラー等でアプリがクラッシュしないよう、リスナー内での安全な空リスト返却を徹底。
 
 ## タイムライン同期
+Firestore の読み取りを減らすため、差分同期にしています。無料枠はアプリの全利用者で共有します。
+
 - **責務分離**:
-  - `FirestoreTimelineRepository`: Firestore 専用（リモート read/write のみ）。
-  - `TimelineLocalDataSource`: Room 専用（ローカル read/write のみ）。
-  - `HybridTimelineRepository`: local-first のオーケストレーション。
-- **local-first フロー**:
-  - 月表示はまず Room の月次データを返し、その後 Firestore 取得結果で月データを置換して再表示。
-  - 保存・削除はローカル先行で反映し、その後 Firestore に反映。
-- **タイムスタンプ設計**（`timeline_stamps`）:
-  - `local_synced_at`: ローカルへ反映した時刻。
-  - `remote_updated_at`: Firestore ドキュメントの `updatedAt`（サーバー時刻）。
-- **`remote_updated_at` の更新タイミング**:
-  - Firestore から読み取ったときにセットされる。
-  - ローカル先行保存の直後は `remote_updated_at` が `null` の場合がある（次回のリモート取得で埋まる）。
-
-### ノート選択時のタイムライン表示フロー（現行）
-- `MainViewModel.selectNote()` で `currentNote` を更新し、遷移先を `TIMELINE` に設定する。
-- `MainActivity` は `currentNote` を `TimelineScreen` に渡し、`TimelineMonthPage` で `getTimelineItemsForMonthFlow(ownerId, noteId, month)` を購読する。
-- 実体リポジトリは `HybridTimelineRepository`（`FirestoreTimelineRepository` + `TimelineLocalDataSource`）を使用する。
-
-### データ取得順（1か月表示時）
-1. まず Room から当月データを取得して即時表示（local-first）。
-2. Firestore `timeline_meta` の `revision` を取得。
-3. ローカル保存済み `lastServerSyncAt`（= その月の最終同期 revision）と比較し、ローカルが同等以上ならリモート再取得を省略。
-4. ローカルが古い場合のみ Firestore 当月データを取得し、Room の当月データを置換して再表示。
-5. 同期後に `timeline_sync_state.lastServerSyncAt` を最新 revision へ更新。
-
-### ローカルと Firestore の関係
-- **表示の主データ源**: Room（UI は主にローカルを描画）。
-- **正データ源**: Firestore（必要時に月単位で再取得してローカルを更新）。
-- **更新時の反映順**: 保存・削除はローカル先行、その後 Firestore 反映。
-- **変更検知の軸**: Firestore 側で保存・削除時に `timeline_meta.revision` を increment し、次回表示時の再取得判定に利用。
-- **手動更新（Pull-to-refresh）**: one-shot でリモート取得→ローカル置換→再描画。
+  - `FirestoreTimelineDataSource`: Firestore の読み書き。
+  - `TimelineLocalDataSource`: Room の読み書き。
+  - `SyncedTimelineRepository`: 両者の同期。
+- **表示の元は Room だけ**: 画面は Room の月次データを監視します。
+- **差分の購読**: ノートごとの同期済み位置（`timeline_cursors`）より後に `updatedAt` が更新された記録を購読します。位置はサーバーで確認できた通知でのみ進めます。
+- **初回**: 位置が無いノートは全件を取得します。`updatedAt` が無い古い記録もここで取り込みます。
+- **保存・削除**: Room に先に反映し、Firestore への書き込みはサーバーの応答を待ちません。
+- **削除**: ドキュメントは消さず、`itemType` を `deleted` にして本文を空にします。物理削除は他の端末に伝わりません。
+- **記録を更新する処理**: `updatedAt` に必ずサーバー時刻を入れます。入れないと他の端末に反映されません。
+- **Room の定義変更**: 中身は Firestore から取り直せるため、移行処理は書かず作り直します。
+- **CSV 出力**: Firestore から全件を取得します。

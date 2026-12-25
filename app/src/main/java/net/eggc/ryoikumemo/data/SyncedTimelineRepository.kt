@@ -1,0 +1,98 @@
+package net.eggc.ryoikumemo.data
+
+import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.launch
+import net.eggc.ryoikumemo.data.local.TimelineLocalDataSource
+import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
+
+private const val TAG = "SyncedTimelineRepo"
+private const val STOP_TIMEOUT_MS = 5_000L
+
+/**
+ * Room を表示の元にして、Firestore との差分を同期するタイムラインのリポジトリ
+ */
+class SyncedTimelineRepository(
+    private val remote: FirestoreTimelineDataSource,
+    private val local: TimelineLocalDataSource,
+    private val scope: CoroutineScope,
+) : TimelineRepository {
+
+    private val syncs = ConcurrentHashMap<Pair<String, String>, SharedFlow<Unit>>()
+
+    /** ノート単位の同期。月を切り替えても購読を張り直さないように共有する */
+    private fun sync(ownerId: String, noteId: String): SharedFlow<Unit> =
+        syncs.getOrPut(ownerId to noteId) {
+            flow {
+                val cursor = local.getCursor(ownerId, noteId)
+                remote.observeChanges(ownerId, noteId, cursor).collect { changes ->
+                    local.apply(ownerId, noteId, changes)
+                    emit(Unit)
+                }
+            }
+                .catch {
+                    Log.e(TAG, "sync failed: $ownerId/$noteId", it)
+                    emit(Unit)
+                }
+                .flowOn(Dispatchers.IO)
+                .shareIn(
+                    scope,
+                    SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS, replayExpirationMillis = 0),
+                    replay = 1,
+                )
+        }
+
+    override fun getTimelineItemsForMonthFlow(
+        ownerId: String,
+        noteId: String,
+        dateInMonth: LocalDate,
+    ): Flow<List<TimelineItem>> = channelFlow<List<TimelineItem>> {
+        val neverSynced = local.getCursor(ownerId, noteId) == null
+        val firstSync = CompletableDeferred<Unit>()
+        launch { sync(ownerId, noteId).collect { firstSync.complete(Unit) } }
+        // 初回の同期前は端末が空なので、「記録なし」を表示しないように待つ
+        if (neverSynced) firstSync.await()
+
+        local.observeMonth(ownerId, noteId, dateInMonth).collect { send(it) }
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
+
+    override suspend fun getAllStampItems(ownerId: String, noteId: String): List<StampItem> {
+        return remote.getAllStampItems(ownerId, noteId)
+    }
+
+    override suspend fun getStampItem(ownerId: String, noteId: String, timestamp: Long): StampItem? {
+        return local.getByTimestamp(ownerId, noteId, timestamp)
+    }
+
+    override suspend fun getStampNoteSuggestions(ownerId: String, noteId: String, type: StampType): List<String> {
+        return local.getNoteSuggestions(ownerId, noteId, type)
+    }
+
+    override suspend fun saveStamp(ownerId: String, noteId: String, stampType: StampType, note: String, timestamp: Long) {
+        saveStamps(ownerId, noteId, listOf(StampItem(timestamp, stampType, note, remote.operatorName)))
+    }
+
+    override suspend fun saveStamps(ownerId: String, noteId: String, stamps: List<StampItem>) {
+        local.upsertAll(ownerId, noteId, stamps)
+        remote.saveStamps(ownerId, noteId, stamps)
+    }
+
+    override suspend fun deleteTimelineItem(ownerId: String, noteId: String, item: TimelineItem) {
+        if (item is StampItem) {
+            local.deleteByTimestamp(ownerId, noteId, item.timestamp)
+            remote.deleteStamp(ownerId, noteId, item)
+        }
+    }
+}

@@ -4,68 +4,20 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
         TimelineStampEntity::class,
-        TimelineSyncStateEntity::class,
+        TimelineCursorEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class RyoikuMemoDatabase : RoomDatabase() {
     abstract fun timelineStampDao(): TimelineStampDao
-    abstract fun timelineSyncStateDao(): TimelineSyncStateDao
+    abstract fun timelineCursorDao(): TimelineCursorDao
 
     companion object {
-        private val MIGRATION_1_2 = object : Migration(1, 2) {
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    """
-                    CREATE TABLE IF NOT EXISTS timeline_stamps_new (
-                        owner_id TEXT NOT NULL,
-                        note_id TEXT NOT NULL,
-                        timestamp INTEGER NOT NULL,
-                        type TEXT NOT NULL,
-                        note TEXT NOT NULL,
-                        operator_name TEXT,
-                        local_synced_at INTEGER,
-                        remote_updated_at INTEGER,
-                        PRIMARY KEY(owner_id, note_id, timestamp)
-                    )
-                    """.trimIndent()
-                )
-                db.execSQL(
-                    """
-                    INSERT INTO timeline_stamps_new (
-                        owner_id,
-                        note_id,
-                        timestamp,
-                        type,
-                        note,
-                        operator_name,
-                        local_synced_at,
-                        remote_updated_at
-                    )
-                    SELECT
-                        owner_id,
-                        note_id,
-                        timestamp,
-                        type,
-                        note,
-                        operator_name,
-                        updated_at,
-                        NULL
-                    FROM timeline_stamps
-                    """.trimIndent()
-                )
-                db.execSQL("DROP TABLE timeline_stamps")
-                db.execSQL("ALTER TABLE timeline_stamps_new RENAME TO timeline_stamps")
-            }
-        }
-
         @Volatile
         private var instance: RyoikuMemoDatabase? = null
 
@@ -76,7 +28,8 @@ abstract class RyoikuMemoDatabase : RoomDatabase() {
                     RyoikuMemoDatabase::class.java,
                     "ryoiku_memo.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    // 中身は Firestore から取り直せるので、定義を変えたら作り直す
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { instance = it }
             }

@@ -25,12 +25,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.StampItem
@@ -66,13 +63,10 @@ fun TimelineMonthPage(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var refreshToken by remember(note.id, month) { mutableIntStateOf(0) }
-
-    val timelineItems by remember(note.id, month, refreshToken) {
+    val timelineItems by remember(timelineRepository, note.ownerId, note.id, month) {
         timelineRepository.getTimelineItemsForMonthFlow(note.ownerId, note.id, month)
     }.collectAsState(initial = null)
 
-    var isRefreshing by remember { mutableStateOf(false) }
     var showDeleteDialogFor by remember { mutableStateOf<TimelineItem?>(null) }
     val listState = rememberLazyListState()
 
@@ -116,7 +110,6 @@ fun TimelineMonthPage(
                         coroutineScope.launch {
                             try {
                                 timelineRepository.deleteTimelineItem(note.ownerId, note.id, itemToDelete)
-                                refreshToken += 1
                                 showDeleteDialogFor = null
                                 Toast.makeText(context, "削除しました", Toast.LENGTH_SHORT).show()
                             } catch (e: Exception) {
@@ -142,82 +135,65 @@ fun TimelineMonthPage(
             CircularProgressIndicator()
         }
     } else {
-        PullToRefreshBox(
-            isRefreshing = isRefreshing,
-            onRefresh = {
-                coroutineScope.launch {
-                    isRefreshing = true
-                    try {
-                        timelineRepository.getTimelineItemsForMonth(note.ownerId, note.id, month)
-                        refreshToken += 1
-                    } finally {
-                        delay(500)
-                        isRefreshing = false
-                    }
-                }
-            },
-            modifier = Modifier.fillMaxSize()
-        ) {
-            // 背景の列色を画面全体に敷くためのBox
-            Box(modifier = Modifier.fillMaxSize()) {
-                // 時刻列の背景色
-                Box(
-                    modifier = Modifier
-                        .width(52.dp)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                )
+        // 背景の列色を画面全体に敷くためのBox
+        Box(modifier = Modifier.fillMaxSize()) {
+            // 時刻列の背景色
+            Box(
+                modifier = Modifier
+                    .width(52.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+            )
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    state = listState
-                ) {
-                    if (groupedItems.isEmpty()) {
-                        item {
-                            Text(
-                                text = if (selectedFilters.isEmpty()) "この月の記録はありません。" else "条件に合う記録はありません。",
-                                modifier = Modifier.padding(16.dp).padding(start = 52.dp)
-                            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = listState
+            ) {
+                if (groupedItems.isEmpty()) {
+                    item {
+                        Text(
+                            text = if (selectedFilters.isEmpty()) "この月の記録はありません。" else "条件に合う記録はありません。",
+                            modifier = Modifier.padding(16.dp).padding(start = 52.dp)
+                        )
+                    }
+                } else {
+                    groupedItems.forEach { (date, items) ->
+                        stickyHeader(key = "header_${date}") {
+                            Surface(
+                                modifier = Modifier
+                                    .fillParentMaxWidth()
+                                    .clickable { onDateClick() },
+                                color = MaterialTheme.colorScheme.primaryContainer
+                                    .copy(alpha = 0.95f)
+                            ) {
+                                Text(
+                                    text = date.formatDateWithWeekday(),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.padding(vertical = 4.dp, horizontal = 16.dp)
+                                )
+                            }
                         }
-                    } else {
-                        groupedItems.forEach { (date, items) ->
-                            stickyHeader(key = "header_${date}") {
-                                Surface(
-                                    modifier = Modifier
-                                        .fillParentMaxWidth()
-                                        .clickable { onDateClick() },
-                                    color = MaterialTheme.colorScheme.primaryContainer
-                                        .copy(alpha = 0.95f)
-                                ) {
-                                    Text(
-                                        text = date.formatDateWithWeekday(),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        modifier = Modifier.padding(vertical = 4.dp, horizontal = 16.dp)
+                        items(items, key = {
+                            "stamp_${it.timestamp}"
+                        }) { item ->
+                            if (item is StampItem) {
+                                Column(modifier = Modifier.padding(horizontal = 0.dp)) {
+                                    TimelineItemCard(
+                                        timestamp = item.timestamp,
+                                        stampType = item.type,
+                                        note = item.note,
+                                        operatorName = item.operatorName,
+                                        onCopyClick = { onCopyStampClick(item.timestamp) },
+                                        onEditClick = { onEditStampClick(item.timestamp) },
+                                        onDeleteClick = { showDeleteDialogFor = item }
                                     )
                                 }
                             }
-                            items(items, key = {
-                                "stamp_${it.timestamp}"
-                            }) { item ->
-                                if (item is StampItem) {
-                                    Column(modifier = Modifier.padding(horizontal = 0.dp)) {
-                                        TimelineItemCard(
-                                            timestamp = item.timestamp,
-                                            stampType = item.type,
-                                            note = item.note,
-                                            operatorName = item.operatorName,
-                                            onCopyClick = { onCopyStampClick(item.timestamp) },
-                                            onEditClick = { onEditStampClick(item.timestamp) },
-                                            onDeleteClick = { showDeleteDialogFor = item }
-                                        )
-                                    }
-                                }
-                            }
                         }
-                        // フローティングボタンに隠れないための余白を追加
-                        item {
-                            Spacer(modifier = Modifier.height(80.dp))
-                        }
+                    }
+                    // フローティングボタンに隠れないための余白を追加
+                    item {
+                        Spacer(modifier = Modifier.height(80.dp))
                     }
                 }
             }
