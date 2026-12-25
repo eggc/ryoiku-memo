@@ -157,6 +157,14 @@ class SyncedTimelineRepositoryTest {
     }
 
     @Test
+    fun saveStamp_doesNotOverwriteRecordAtTheSameTime() = runBlocking<Unit> {
+        repository.saveStamp(ownerId, noteId, StampType.FUN, "first", 100L)
+        repository.saveStamp(ownerId, noteId, StampType.FUN, "second", 100L)
+
+        assertEquals(listOf("first", "second"), repository.getAllStampItems(ownerId, noteId).map { it.note })
+    }
+
+    @Test
     fun saveStamps_bulkSavesData() = runBlocking {
         repository.saveStamps(
             ownerId,
