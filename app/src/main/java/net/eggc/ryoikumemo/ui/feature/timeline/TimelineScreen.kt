@@ -1,5 +1,6 @@
 package net.eggc.ryoikumemo.ui.feature.timeline
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,7 @@ import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.StampType
 import net.eggc.ryoikumemo.data.TimelineRepository
 import net.eggc.ryoikumemo.ui.components.MonthSelector
+import net.eggc.ryoikumemo.ui.components.StampTypeSetSaver
 import net.eggc.ryoikumemo.ui.components.datePickerMillisToLocalDate
 import net.eggc.ryoikumemo.ui.components.toDatePickerMillis
 import java.time.LocalDate
@@ -70,7 +72,7 @@ fun TimelineScreen(
     val appPreferences = remember { AppPreferences(context) }
     val hiddenStampTypes = remember { appPreferences.getHiddenStampTypes() }
 
-    var selectedFilters by remember { mutableStateOf(setOf<StampType>()) }
+    var selectedFilters by rememberSaveable(stateSaver = StampTypeSetSaver) { mutableStateOf(setOf<StampType>()) }
 
     LaunchedEffect(pagerState.currentPage) {
         val month = BASE_MONTH.plusMonths(pagerState.currentPage.toLong())
