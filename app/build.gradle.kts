@@ -22,10 +22,13 @@ android {
 
     buildTypes {
         debug {
+            val useFirebaseEmulator = providers.gradleProperty("useFirebaseEmulator").orNull == "true"
+            buildConfigField("boolean", "USE_FIREBASE_EMULATOR", useFirebaseEmulator.toString())
             enableUnitTestCoverage = true
             enableAndroidTestCoverage = true
         }
         release {
+            buildConfigField("boolean", "USE_FIREBASE_EMULATOR", "false")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
