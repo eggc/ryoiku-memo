@@ -3,12 +3,15 @@ package net.eggc.ryoikumemo.data
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
+import androidx.compose.material.icons.filled.Bathtub
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Hexagon
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.SentimentVeryDissatisfied
+import androidx.compose.material.icons.filled.SportsSoccer
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -39,6 +42,9 @@ enum class StampType(val label: String, val icon: ImageVector) {
     POO("うんち", Icons.Filled.Hexagon),
     PEE("おしっこ", Icons.Default.WaterDrop),
     OUTING("おでかけ", Icons.AutoMirrored.Filled.DirectionsWalk),
+    MEAL("ごはん", Icons.Default.Restaurant),
+    BATH("おふろ", Icons.Default.Bathtub),
+    PLAY("あそび", Icons.Default.SportsSoccer),
     MEMO("メモ", Icons.AutoMirrored.Filled.StickyNote2),
 }
 
