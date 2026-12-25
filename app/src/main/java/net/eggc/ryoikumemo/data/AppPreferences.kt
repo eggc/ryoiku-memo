@@ -28,8 +28,9 @@ class AppPreferences(context: Context) {
         prefs.edit().putStringSet("graph_stamp_types", stampTypes).apply()
     }
 
-    fun getGraphStampTypes(): Set<String> {
-        return prefs.getStringSet("graph_stamp_types", emptySet()) ?: emptySet()
+    /** 一度も選んでいなければ null。全部外した状態とは区別する */
+    fun getGraphStampTypes(): Set<String>? {
+        return prefs.getStringSet("graph_stamp_types", null)
     }
 
     fun saveLastSelectedNote(note: Note) {
