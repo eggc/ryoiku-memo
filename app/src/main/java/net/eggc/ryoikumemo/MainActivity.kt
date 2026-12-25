@@ -1,5 +1,7 @@
 package net.eggc.ryoikumemo
 
+import androidx.activity.viewModels
+import androidx.lifecycle.viewmodel.initializer
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
@@ -40,6 +42,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.viewModelFactory
 import coil.compose.AsyncImage
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -59,13 +62,16 @@ import net.eggc.ryoikumemo.ui.feature.tools.ToolsScreen
 import net.eggc.ryoikumemo.ui.theme.RyoikumemoTheme
 
 class MainActivity : ComponentActivity() {
+    // 画面の回転などで Activity が作り直されても、状態を引き継ぐ
+    private val viewModel: MainViewModel by viewModels {
+        viewModelFactory { initializer { MainViewModel(applicationContext) } }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             RyoikumemoTheme {
-                val context = LocalContext.current
-                val viewModel = remember { MainViewModel(context) }
                 RyoikumemoApp(viewModel)
             }
         }

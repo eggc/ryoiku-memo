@@ -1,5 +1,6 @@
 package net.eggc.ryoikumemo.ui.feature.stamp
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.Surface
@@ -41,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.style.TextOverflow
 import net.eggc.ryoikumemo.data.StampItem
+import net.eggc.ryoikumemo.ui.components.StringSetSaver
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -67,12 +69,16 @@ fun StampAddScreen(
     val context = LocalContext.current
     val appPreferences = remember { AppPreferences(context) }
 
-    var isCustomizing by remember { mutableStateOf(false) }
-    var hiddenStampTypes by remember { mutableStateOf(appPreferences.getHiddenStampTypes()) }
+    var isCustomizing by rememberSaveable { mutableStateOf(false) }
+    var hiddenStampTypes by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(appPreferences.getHiddenStampTypes())
+    }
 
     val visibleStampTypes = StampType.entries.filter { !hiddenStampTypes.contains(it.name) }
 
-    var hiddenSections by remember { mutableStateOf(appPreferences.getHiddenShortcutSections()) }
+    var hiddenSections by rememberSaveable(stateSaver = StringSetSaver) {
+        mutableStateOf(appPreferences.getHiddenShortcutSections())
+    }
 
     var recentItems by remember { mutableStateOf<List<StampItem>>(emptyList()) }
     LaunchedEffect(note?.ownerId, note?.id) {

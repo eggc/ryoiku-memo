@@ -39,6 +39,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,12 +71,12 @@ fun StampEditScreen(
     onBack: () -> Unit,
     onSave: (Long, String) -> Unit
 ) {
-    var timestamp by remember { mutableStateOf(stampItem.timestamp) }
-    var memoText by remember { mutableStateOf(stampItem.note) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
+    var timestamp by rememberSaveable { mutableStateOf(stampItem.timestamp) }
+    var memoText by rememberSaveable { mutableStateOf(stampItem.note) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
-    var suggestionsExpanded by remember { mutableStateOf(false) }
+    var suggestionsExpanded by rememberSaveable { mutableStateOf(false) }
 
     val hasChanges = hasStampChanges(stampItem, timestamp, memoText)
     SideEffect { onUnsavedChangesChange(hasChanges) }

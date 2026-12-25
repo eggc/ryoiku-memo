@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.firestore
@@ -69,18 +70,20 @@ class MainViewModel(context: Context) : ViewModel() {
     private val leaveGuard = LeaveGuard()
     val isConfirmingDiscard: StateFlow<Boolean> = leaveGuard.isConfirming
 
+    private val authStateListener = FirebaseAuth.AuthStateListener { auth ->
+        val user = auth.currentUser
+        if (_currentUser.value?.uid != user?.uid) {
+            _currentUser.value = user
+            _noteRepository.value = createNoteRepository()
+            _timelineRepository.value = createTimelineRepository()
+            _taskRepository.value = createTaskRepository()
+            refreshNotes()
+        }
+    }
+
     init {
         // Auth 状態の監視
-        Firebase.auth.addAuthStateListener { auth ->
-            val user = auth.currentUser
-            if (_currentUser.value?.uid != user?.uid) {
-                _currentUser.value = user
-                _noteRepository.value = createNoteRepository()
-                _timelineRepository.value = createTimelineRepository()
-                _taskRepository.value = createTaskRepository()
-                refreshNotes()
-            }
-        }
+        Firebase.auth.addAuthStateListener(authStateListener)
         refreshNotes()
     }
 
@@ -142,6 +145,10 @@ class MainViewModel(context: Context) : ViewModel() {
 
     fun setMonth(month: LocalDate) {
         _selectedMonth.value = month
+    }
+
+    override fun onCleared() {
+        Firebase.auth.removeAuthStateListener(authStateListener)
     }
 
     fun navigateTo(destination: AppDestinations) {
