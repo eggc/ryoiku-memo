@@ -24,6 +24,14 @@ class AppPreferences(context: Context) {
         return prefs.getStringSet("hidden_shortcut_sections", emptySet()) ?: emptySet()
     }
 
+    fun saveGraphStampTypes(stampTypes: Set<String>) {
+        prefs.edit().putStringSet("graph_stamp_types", stampTypes).apply()
+    }
+
+    fun getGraphStampTypes(): Set<String> {
+        return prefs.getStringSet("graph_stamp_types", emptySet()) ?: emptySet()
+    }
+
     fun saveLastSelectedNote(note: Note) {
         prefs.edit().apply {
             putString("last_note_id", note.id)

@@ -18,7 +18,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
@@ -36,7 +40,8 @@ import java.time.temporal.ChronoUnit
 fun GraphMonthPage(
     timelineRepository: TimelineRepository,
     note: Note,
-    month: LocalDate
+    month: LocalDate,
+    selectedTypes: Set<StampType>,
 ) {
     val timelineItems by remember(note.id, month) {
         timelineRepository.getTimelineItemsForMonthFlow(note.ownerId, note.id, month)
@@ -95,6 +100,10 @@ fun GraphMonthPage(
         processedData
     }
 
+    val marks = remember(timelineItems, selectedTypes) {
+        buildGraphMarks(timelineItems ?: emptyList(), month, selectedTypes)
+    }
+
     val yAxisLabelWidth = 30.dp
     val rightPadding = 20.dp
     val headerHeight = 30.dp
@@ -111,6 +120,7 @@ fun GraphMonthPage(
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 SleepChartBody(
                     sleepData = sleepData,
+                    marks = marks,
                     month = month,
                     yAxisLabelWidth = yAxisLabelWidth,
                     rightPadding = rightPadding,
@@ -152,6 +162,7 @@ private fun SleepChartHeader(yAxisLabelWidth: Dp, rightPadding: Dp, headerHeight
 @Composable
 private fun SleepChartBody(
     sleepData: Map<Int, List<Pair<Float, Float>>>,
+    marks: Map<Int, List<GraphMark>>,
     month: LocalDate,
     yAxisLabelWidth: Dp,
     rightPadding: Dp,
@@ -162,6 +173,8 @@ private fun SleepChartBody(
     val primaryColor = MaterialTheme.colorScheme.primary
     val daysInMonth = month.lengthOfMonth()
     val totalCanvasHeight = (dayHeight * daysInMonth) + bottomPadding
+    val markBackground = MaterialTheme.colorScheme.surface
+    val painters = StampType.entries.associateWith { rememberVectorPainter(it.icon) }
 
     Canvas(modifier = Modifier
         .fillMaxWidth()
@@ -220,6 +233,22 @@ private fun SleepChartBody(
                     end = Offset(endX, y),
                     strokeWidth = 72f
                 )
+            }
+        }
+
+        // 線の上でも見分けられるように、丸い下地を敷いてアイコンを描く
+        val iconSize = 16.dp.toPx()
+        marks.forEach { (day, dayMarks) ->
+            val exactPositions = dayMarks.map { yAxisLabelWidth.toPx() + (it.minutes / (24f * 60)) * graphWidth }
+            val positions = spreadPositions(exactPositions, iconSize * 1.2f, yAxisLabelWidth.toPx() + graphWidth)
+            dayMarks.zip(positions).forEach { (mark, x) ->
+                val y = day * dayHeightPx
+                drawCircle(color = markBackground, radius = iconSize * 0.7f, center = Offset(x, y))
+                translate(left = x - iconSize / 2, top = y - iconSize / 2) {
+                    with(painters.getValue(mark.type)) {
+                        draw(size = Size(iconSize, iconSize), colorFilter = ColorFilter.tint(textColor))
+                    }
+                }
             }
         }
     }
