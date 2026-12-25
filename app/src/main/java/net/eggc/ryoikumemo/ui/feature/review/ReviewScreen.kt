@@ -63,7 +63,9 @@ fun ReviewScreen(
     val hiddenStampTypes = remember { appPreferences.getHiddenStampTypes() }
     var selectedTypes by remember {
         val saved = appPreferences.getGraphStampTypes()
-        mutableStateOf(StampType.entries.filter { it.name in saved && it.name !in hiddenStampTypes }.toSet())
+        mutableStateOf(StampType.entries
+                .filter { (saved == null || it.name in saved) && it.name !in hiddenStampTypes && it !in SLEEP_TYPES }
+                .toSet())
     }
 
     Column(modifier = modifier.fillMaxSize()) {
