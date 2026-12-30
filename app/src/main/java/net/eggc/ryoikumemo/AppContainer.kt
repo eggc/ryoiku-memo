@@ -15,11 +15,14 @@ import net.eggc.ryoikumemo.data.DataStoreAppPreferences
 import net.eggc.ryoikumemo.data.FirebaseAuthRepository
 import net.eggc.ryoikumemo.data.FirestoreMemoRepository
 import net.eggc.ryoikumemo.data.FirestoreNoteRepository
+import net.eggc.ryoikumemo.data.FirestoreRoomClimateRepository
 import net.eggc.ryoikumemo.data.FirestoreTaskRepository
 import net.eggc.ryoikumemo.data.FirestoreTimelineDataSource
 import net.eggc.ryoikumemo.data.MemoRepository
 import net.eggc.ryoikumemo.data.NoteRepository
 import net.eggc.ryoikumemo.data.NoteSession
+import net.eggc.ryoikumemo.data.RoomClimateRepository
+import net.eggc.ryoikumemo.data.SwitchBotImportManager
 import net.eggc.ryoikumemo.data.SyncedTimelineRepository
 import net.eggc.ryoikumemo.data.TaskRepository
 import net.eggc.ryoikumemo.data.TimelineRepository
@@ -40,6 +43,7 @@ class AppContainer(context: Context) {
     val noteRepository: NoteRepository = FirestoreNoteRepository(Firebase.firestore, Firebase.auth)
     val taskRepository: TaskRepository = FirestoreTaskRepository(Firebase.firestore)
     val memoRepository: MemoRepository = FirestoreMemoRepository(Firebase.firestore)
+    val roomClimateRepository: RoomClimateRepository = FirestoreRoomClimateRepository(Firebase.firestore)
     val timelineRepository: TimelineRepository = SyncedTimelineRepository(
         FirestoreTimelineDataSource(Firebase.firestore, Firebase.auth),
         TimelineLocalDataSource(database.timelineStampDao(), database.timelineCursorDao()),
@@ -49,4 +53,5 @@ class AppContainer(context: Context) {
     val noteSession = NoteSession(authRepository, noteRepository, appPreferences)
     val csvExportManager = CsvExportManager(context, timelineRepository)
     val csvImportManager = CsvImportManager(context, timelineRepository)
+    val switchBotImportManager = SwitchBotImportManager(context, roomClimateRepository)
 }

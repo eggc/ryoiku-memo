@@ -3,6 +3,7 @@ package net.eggc.ryoikumemo.fake
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import net.eggc.ryoikumemo.data.AppPreferences
 import net.eggc.ryoikumemo.data.AuthRepository
@@ -10,6 +11,8 @@ import net.eggc.ryoikumemo.data.Memo
 import net.eggc.ryoikumemo.data.MemoRepository
 import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.NoteRepository
+import net.eggc.ryoikumemo.data.RoomClimateDay
+import net.eggc.ryoikumemo.data.RoomClimateRepository
 import net.eggc.ryoikumemo.data.SharedNoteInfo
 import net.eggc.ryoikumemo.data.StampItem
 import net.eggc.ryoikumemo.data.StampType
@@ -39,6 +42,7 @@ class FakeAppPreferences : AppPreferences {
     override val hiddenStampTypes = MutableStateFlow(emptySet<String>())
     override val hiddenShortcutSections = MutableStateFlow(emptySet<String>())
     override val graphStampTypes = MutableStateFlow<Set<String>?>(null)
+    override val graphRoomMetric = MutableStateFlow<String?>(null)
     override val lastSelectedNote = MutableStateFlow<Note?>(null)
 
     override suspend fun saveHiddenStampTypes(hiddenStampTypes: Set<String>) {
@@ -51,6 +55,10 @@ class FakeAppPreferences : AppPreferences {
 
     override suspend fun saveGraphStampTypes(stampTypes: Set<String>) {
         graphStampTypes.value = stampTypes
+    }
+
+    override suspend fun saveGraphRoomMetric(metric: String?) {
+        graphRoomMetric.value = metric
     }
 
     override suspend fun saveLastSelectedNote(note: Note) {
@@ -120,6 +128,16 @@ class FakeTimelineRepository : TimelineRepository {
 
     override suspend fun deleteTimelineItem(ownerId: String, noteId: String, item: TimelineItem) =
         edit(noteId) { it - (item as StampItem) }
+}
+
+class FakeRoomClimateRepository : RoomClimateRepository {
+    val days = MutableStateFlow(emptyList<RoomClimateDay>())
+    var subscriptionCount = 0
+
+    override fun getMonthFlow(ownerId: String, noteId: String, month: LocalDate): Flow<List<RoomClimateDay>> =
+        days.onStart { subscriptionCount += 1 }
+
+    override suspend fun save(ownerId: String, noteId: String, days: List<RoomClimateDay>) = this.days.update { it + days }
 }
 
 class FakeTaskRepository : TaskRepository {

@@ -2,6 +2,7 @@ package net.eggc.ryoikumemo.ui.feature.review
 
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.material.icons.filled.Print
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,6 +38,7 @@ import net.eggc.ryoikumemo.data.StampType
 import net.eggc.ryoikumemo.ui.components.MonthSelector
 import net.eggc.ryoikumemo.ui.components.isShortScreen
 import net.eggc.ryoikumemo.ui.feature.graph.GraphMonthPage
+import net.eggc.ryoikumemo.ui.feature.graph.RoomMetric
 import net.eggc.ryoikumemo.ui.feature.graph.sharePdf
 import net.eggc.ryoikumemo.ui.feature.timeline.TimelineFilterBar
 import java.time.LocalDate
@@ -107,6 +110,9 @@ fun ReviewScreen(
                 modifier = filterModifier,
             )
         }
+        val roomMetricSelector = @Composable { selectorModifier: Modifier ->
+            RoomMetricSelector(uiState.roomMetric, viewModel::selectRoomMetric, selectorModifier)
+        }
         val printButton = @Composable {
             TextButton(onClick = { isChoosingOutput = true }) {
                 Icon(Icons.Default.Print, contentDescription = null)
@@ -117,6 +123,7 @@ fun ReviewScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 monthSelector(Modifier)
                 filterBar(Modifier.weight(1f))
+                roomMetricSelector(Modifier)
                 printButton()
             }
         } else {
@@ -133,6 +140,7 @@ fun ReviewScreen(
                 printButton()
             }
             filterBar(Modifier)
+            roomMetricSelector(Modifier.padding(horizontal = 16.dp))
         }
 
         HorizontalPager(
@@ -144,6 +152,21 @@ fun ReviewScreen(
                 items = remember(viewModel, month) { viewModel.monthItems(month) },
                 month = month,
                 selectedTypes = uiState.selectedTypes,
+                roomClimate = remember(viewModel, month) { viewModel.monthRoomClimate(month) },
+                roomMetric = uiState.roomMetric,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RoomMetricSelector(selected: RoomMetric?, onSelect: (RoomMetric?) -> Unit, modifier: Modifier) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        (listOf(null) + RoomMetric.entries).forEach { metric ->
+            FilterChip(
+                selected = metric == selected,
+                onClick = { onSelect(metric) },
+                label = { Text(metric?.label ?: "なし") },
             )
         }
     }

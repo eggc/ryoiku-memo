@@ -36,6 +36,7 @@ class DataStoreAppPreferences(private val dataStore: DataStore<Preferences>) : A
         val HIDDEN_STAMP_TYPES = stringSetPreferencesKey("hidden_stamp_types")
         val HIDDEN_SHORTCUT_SECTIONS = stringSetPreferencesKey("hidden_shortcut_sections")
         val GRAPH_STAMP_TYPES = stringSetPreferencesKey("graph_stamp_types")
+        val GRAPH_ROOM_METRIC = stringPreferencesKey("graph_room_metric")
         val LAST_NOTE_ID = stringPreferencesKey("last_note_id")
         val LAST_NOTE_NAME = stringPreferencesKey("last_note_name")
         val LAST_NOTE_OWNER_ID = stringPreferencesKey("last_note_owner_id")
@@ -45,6 +46,8 @@ class DataStoreAppPreferences(private val dataStore: DataStore<Preferences>) : A
     override val hiddenStampTypes = observe { it[Keys.HIDDEN_STAMP_TYPES].orEmpty() }
     override val hiddenShortcutSections = observe { it[Keys.HIDDEN_SHORTCUT_SECTIONS].orEmpty() }
     override val graphStampTypes = observe { it[Keys.GRAPH_STAMP_TYPES] }
+
+    override val graphRoomMetric = observe { it[Keys.GRAPH_ROOM_METRIC] }
 
     override val lastSelectedNote = observe {
         val id = it[Keys.LAST_NOTE_ID]
@@ -64,6 +67,10 @@ class DataStoreAppPreferences(private val dataStore: DataStore<Preferences>) : A
 
     override suspend fun saveGraphStampTypes(stampTypes: Set<String>) =
         write { it[Keys.GRAPH_STAMP_TYPES] = stampTypes }
+
+    override suspend fun saveGraphRoomMetric(metric: String?) = write {
+        if (metric == null) it.remove(Keys.GRAPH_ROOM_METRIC) else it[Keys.GRAPH_ROOM_METRIC] = metric
+    }
 
     override suspend fun saveLastSelectedNote(note: Note) = write {
         it[Keys.LAST_NOTE_ID] = note.id

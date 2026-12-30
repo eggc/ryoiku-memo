@@ -135,6 +135,11 @@ class FirestoreNoteRepository(
             batch.delete(document.reference)
         }
 
+        val roomClimate = noteRef.collection("room_climate").get().await()
+        for (document in roomClimate.documents) {
+            batch.delete(document.reference)
+        }
+
         sharedId?.let { batch.delete(sharedNotesCollection.document(it)) }
         batch.delete(noteRef)
 
