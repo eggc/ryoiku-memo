@@ -9,15 +9,15 @@ class CsvImportManager(
 ) {
     suspend fun importCsv(uri: Uri, targetNote: Note): Result<Int> {
         return try {
-            val lines = context.contentResolver.openInputStream(uri)
-                ?.use { it.bufferedReader().readLines() }
+            val csv = context.contentResolver.openInputStream(uri)
+                ?.use { it.bufferedReader().readText() }
                 .orEmpty()
 
-            if (lines.size < 2) {
+            if (csv.trim().lines().size < 2) {
                 return Result.failure(Exception("ファイルが空か、データがありません"))
             }
 
-            val stamps = parseTimelineCsv(lines)
+            val stamps = parseTimelineCsv(csv)
 
             // 100件ずつのチャンクに分けて一括保存を実行
             assignUniqueTimestamps(stamps).chunked(100).forEach { chunk ->
