@@ -96,6 +96,7 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
     val memoRepository by viewModel.memoRepository.collectAsState()
     val currentNote by viewModel.currentNote.collectAsState()
     val allNotes by viewModel.allNotes.collectAsState()
+    val subscribedNoteIds by viewModel.subscribedNoteIds.collectAsState()
     val selectedMonth by viewModel.selectedMonth.collectAsState()
     val editingStamp by viewModel.editingStamp.collectAsState()
     val isCopyingStamp by viewModel.isCopyingStamp.collectAsState()
@@ -305,6 +306,8 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
                     AppDestinations.NOTE -> NoteScreen(
                         modifier = Modifier.padding(innerPadding),
                         noteRepository = noteRepository,
+                        notes = allNotes,
+                        subscribedNoteIds = subscribedNoteIds,
                         currentUser = currentUser,
                         currentNoteId = currentNote!!.id,
                         onNoteSelected = {
@@ -312,9 +315,6 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
                         },
                         onNoteUpdated = { updatedNote ->
                             viewModel.updateCurrentNote(updatedNote)
-                        },
-                        onNotesChanged = {
-                            viewModel.refreshNotes()
                         }
                     )
 
@@ -342,10 +342,7 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
                             (context as? Activity)?.startActivity(intent)
                         },
                         onTermsClick = { viewModel.navigateTo(AppDestinations.TERMS) },
-                        onPrivacyPolicyClick = { viewModel.navigateTo(AppDestinations.PRIVACY_POLICY) },
-                        onRefreshNotes = {
-                            viewModel.refreshNotes()
-                        }
+                        onPrivacyPolicyClick = { viewModel.navigateTo(AppDestinations.PRIVACY_POLICY) }
                     )
 
                     AppDestinations.TERMS -> TermsScreen(

@@ -1,16 +1,22 @@
 package net.eggc.ryoikumemo.ui
 
 import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import net.eggc.ryoikumemo.data.AppPreferences
 import net.eggc.ryoikumemo.data.FirestoreMemoRepository
@@ -55,6 +61,9 @@ class MainViewModel(context: Context) : ViewModel() {
     private val _allNotes = MutableStateFlow<List<Note>>(emptyList())
     val allNotes: StateFlow<List<Note>> = _allNotes.asStateFlow()
 
+    private val _subscribedNoteIds = MutableStateFlow<List<String>>(emptyList())
+    val subscribedNoteIds: StateFlow<List<String>> = _subscribedNoteIds.asStateFlow()
+
     private val _selectedMonth = MutableStateFlow(LocalDate.now())
     val selectedMonth: StateFlow<LocalDate> = _selectedMonth.asStateFlow()
 
@@ -83,14 +92,22 @@ class MainViewModel(context: Context) : ViewModel() {
             _timelineRepository.value = createTimelineRepository()
             _taskRepository.value = createTaskRepository()
             _memoRepository.value = createMemoRepository()
-            refreshNotes()
         }
     }
 
     init {
         // Auth 状態の監視
         Firebase.auth.addAuthStateListener(authStateListener)
-        refreshNotes()
+        viewModelScope.launch {
+            _noteRepository.collectLatest { repo ->
+                if (_currentUser.value == null) {
+                    _allNotes.value = emptyList()
+                    _subscribedNoteIds.value = emptyList()
+                } else {
+                    observeNotes(repo)
+                }
+            }
+        }
     }
 
     private fun createNoteRepository(): NoteRepository {
@@ -111,35 +128,41 @@ class MainViewModel(context: Context) : ViewModel() {
         return FirestoreTaskRepository(Firebase.firestore)
     }
 
-    fun refreshNotes() {
-        viewModelScope.launch {
-            val repo = _noteRepository.value
-            val user = _currentUser.value
+    private suspend fun observeNotes(repo: NoteRepository) {
+        var isSelected = false
+        val isNoteScreen = _currentDestination.map { it == AppDestinations.NOTE }.distinctUntilChanged()
 
-            val ownNotes = repo.getNotes()
-            _allNotes.value = ownNotes
-
-            val subscribedIds = if (user != null) repo.getSubscribedNoteIds() else emptyList()
-            val lastNote = appPreferences.getLastSelectedNote()
-
-            val validatedNote = if (lastNote != null) {
-                val isValid = if (lastNote.sharedId == null) {
-                    ownNotes.any { it.id == lastNote.id }
-                } else {
-                    subscribedIds.contains(lastNote.sharedId)
+        combine(repo.getNotesFlow(), repo.getSubscribedNoteIdsFlow(), isNoteScreen, ::Triple)
+            .collect { (ownNotes, subscribedIds, isNoteScreenOpen) ->
+                _allNotes.value = ownNotes
+                _subscribedNoteIds.value = subscribedIds
+                // 記録の入力中にノートが切り替わらないよう、起動時とノート画面でだけ選び直す
+                if (!isSelected || isNoteScreenOpen) {
+                    isSelected = selectAvailableNote(repo, ownNotes, subscribedIds) || isSelected
                 }
-                if (isValid) lastNote else null
-            } else null
-
-            val finalNote = validatedNote ?: ownNotes.firstOrNull() ?: repo.createNote("ノート1")
-
-            _currentNote.value = finalNote
-            appPreferences.saveLastSelectedNote(finalNote)
-
-            if (ownNotes.isEmpty() && validatedNote == null) {
-                _allNotes.value = repo.getNotes()
             }
-        }
+    }
+
+    /** 選択中のノートが使えなければ別のノートに切り替える。確認できなかったときは false を返す */
+    private suspend fun selectAvailableNote(
+        repo: NoteRepository,
+        ownNotes: List<Note>,
+        subscribedIds: List<String>
+    ): Boolean {
+        val note = findSelectableNote(appPreferences.getLastSelectedNote(), ownNotes, subscribedIds)
+            ?: try {
+                // 購読の値は古いキャッシュやエラー時の空リストのことがあるので、切り替える前に取り直す
+                val latestNotes = repo.getNotes()
+                val latestIds = repo.getSubscribedNoteIds()
+                findSelectableNote(appPreferences.getLastSelectedNote(), latestNotes, latestIds)
+                    ?: latestNotes.firstOrNull()
+                    ?: repo.createNote("ノート1")
+            } catch (e: FirebaseFirestoreException) {
+                Log.e("MainViewModel", "selectAvailableNote error", e)
+                return false
+            }
+        updateCurrentNote(note)
+        return true
     }
 
     fun selectNote(note: Note) {
