@@ -1,60 +1,51 @@
-name: Android CI with Jacoco
+name: Test
 
 on:
   push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  test:
+  unit-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
 
       - name: Create dummy google-services.json
-        run: |
-          echo '{
-            "project_info": {
-              "project_number": "123456789",
-              "project_id": "dummy-project",
-              "storage_bucket": "dummy.appspot.com"
-            },
-            "client": [
-              {
-                "client_info": {
-                  "mobilesdk_app_id": "1:123456789:android:123456789",
-                  "android_client_info": {
-                    "package_name": "net.eggc.ryoikumemo"
-                  }
-                },
-                "api_key": [
-                  {
-                    "current_key": "dummy-key"
-                  }
-                ],
-                "services": {
-                  "appinvite_service": {
-                    "status": 1
-                  },
-                  "auth_setting": {
-                    "google_signin_service": {
-                      "status": 2
-                    }
-                  }
-                },
-                "oauth_client": [
-                  {
-                    "client_id": "dummy-client-id.apps.googleusercontent.com",
-                    "client_type": 3
-                  }
-                ]
-              }
-            ],
-            "configuration_version": "1"
-          }' > app/google-services.json
+        run: cp .github/dummy-google-services.json app/google-services.json
+
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: gradle
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: Upload test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-report
+          path: app/build/reports/tests/
+
+  android-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Create dummy google-services.json
+        run: cp .github/dummy-google-services.json app/google-services.json
 
       - name: Enable KVM
         run: |
@@ -62,33 +53,35 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v5
+      # Firebase エミュレータは JDK 25 以上が必要。ビルドは gradle-daemon-jvm.properties の JDK 21 を使う
+      - uses: actions/setup-java@v5
         with:
-          java-version: '21'
-          distribution: 'temurin'
+          java-version: '25'
+          distribution: temurin
           cache: gradle
 
       - name: Install Firebase CLI
-        run: curl -sL https://firebase.tools | bash
+        run: npm install -g firebase-tools@16.0.1
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Build test APKs
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
 
-      - name: Run Jacoco Report (Unit + Android Tests)
+      - name: Run Android tests
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
           disable-animations: true
-          force-avd-creation: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -no-snapshot-load
-          script: |
-            firebase emulators:exec --only firestore,auth "./gradlew :app:jacocoTestReport"
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -no-snapshot
+          script: firebase emulators:exec --only firestore,auth "./gradlew :app:connectedDebugAndroidTest"
 
-      - name: Upload Jacoco Report
-        uses: actions/upload-artifact@v4
+      - name: Upload test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
         with:
-          name: jacoco-report
-          path: app/build/reports/jacoco/jacocoTestReport/html/
+          name: android-test-report
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+            *-debug.log
