@@ -21,7 +21,25 @@
 - Firebase CLI (`npm install -g firebase-tools`)
 - JDK 25 以上。firebase-tools 16 系のエミュレータの起動に必要。アプリのビルドは JDK 21
 
-## 手順
+## 1コマンドで起動する
+
+仮想デバイスと Firebase エミュレータを起動し、アプリを入れて開くところまでまとめて行う。Android Studio は不要。
+
+```bash
+scripts/run-with-emulators.sh
+```
+
+- 起動したら「ログインせずに利用する」を選ぶ
+- 仮想デバイスを閉じるか Ctrl+C を押すと、起動したものをすべて止める。入力したデータは残らない
+- 仮想デバイスがすでに動いているときは、データを消さないように中断する
+- 仮想デバイスは一覧の先頭を使う。選ぶときは `AVD=<仮想デバイス名>` を前に付ける
+- ライブラリの取得で証明書エラーが出るときは、Gradle の指定を後ろに付ける
+
+  ```bash
+  scripts/run-with-emulators.sh "-Dorg.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8 -Djavax.net.ssl.trustStoreType=KeychainStore"
+  ```
+
+## 個別に起動する手順
 
 1. エミュレータを起動する。JDK 25 を指定する例 (macOS, Homebrew の openjdk@25)
 
