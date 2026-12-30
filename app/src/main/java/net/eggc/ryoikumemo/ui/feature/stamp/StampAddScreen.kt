@@ -62,7 +62,6 @@ fun StampAddScreen(
     timelineRepository: TimelineRepository,
     note: Note?,
     onBack: () -> Unit,
-    onStampSaved: () -> Unit,
     onStampSelected: (StampType) -> Unit,
     onShortcutSelected: (StampShortcut) -> Unit
 ) {

@@ -271,10 +271,6 @@ fun RyoikumemoApp(viewModel: MainViewModel) {
                         timelineRepository = timelineRepository,
                         note = currentNote!!,
                         onBack = { viewModel.popBackStack() },
-                        onStampSaved = {
-                            viewModel.saveStamp(0, "") // dummy call if needed, but normally handled in StampAddScreen
-                            viewModel.popBackStack()
-                        },
                         onStampSelected = { type ->
                             viewModel.startAddingStamp(type)
                         },

@@ -287,9 +287,4 @@ class MainViewModel(context: Context) : ViewModel() {
             navigationHistory.clear() // 保存後は履歴をクリアしてタイムラインを起点にする
         }
     }
-
-    @Deprecated("Use saveStamp instead", ReplaceWith("saveStamp(timestamp, noteText)"))
-    fun saveEditedStamp(timestamp: Long, noteText: String) {
-        saveStamp(timestamp, noteText)
-    }
 }
