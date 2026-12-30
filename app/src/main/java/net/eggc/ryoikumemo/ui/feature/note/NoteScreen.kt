@@ -36,7 +36,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,49 +43,43 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.aventrix.jnanoid.jnanoid.NanoIdUtils
-import com.google.firebase.auth.FirebaseUser
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.launch
 import net.eggc.ryoikumemo.data.Note
-import net.eggc.ryoikumemo.data.NoteRepository
-import net.eggc.ryoikumemo.data.SharedNoteInfo
 import java.util.Random
+import android.widget.Toast
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NoteScreen(
     modifier: Modifier = Modifier,
-    noteRepository: NoteRepository,
-    notes: List<Note>,
-    subscribedNoteIds: List<String>,
-    currentUser: FirebaseUser?,
-    onNoteSelected: (Note) -> Unit,
-    currentNoteId: String,
-    onNoteUpdated: (Note) -> Unit
+    viewModel: NoteViewModel,
+    onNoteSelected: () -> Unit,
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    var subscribedNotes by remember { mutableStateOf<List<Pair<String, SharedNoteInfo?>>>(emptyList()) }
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                NoteEvent.Selected -> onNoteSelected()
+                is NoteEvent.Failed -> Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     var showAddNoteDialog by remember { mutableStateOf(false) }
     var showEditNoteDialog by remember { mutableStateOf<Note?>(null) }
     var showDeleteNoteDialog by remember { mutableStateOf<Note?>(null) }
     var showSubscribeDialog by remember { mutableStateOf(false) }
     var showUnsubscribeDialog by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(noteRepository, subscribedNoteIds) {
-        subscribedNotes = subscribedNoteIds
-            .map { async { it to noteRepository.getNoteBySharedId(it) } }
-            .awaitAll()
-    }
-
     if (showAddNoteDialog) {
         EditNoteDialog(
-            currentUser = currentUser,
+            canShare = uiState.canShare,
             onDismiss = { showAddNoteDialog = false },
             onConfirm = { noteName, sharedId ->
-                coroutineScope.launch {
-                    noteRepository.createNote(noteName, sharedId)
-                }
+                viewModel.create(noteName, sharedId)
                 showAddNoteDialog = false
             }
         )
@@ -96,14 +89,11 @@ fun NoteScreen(
         EditNoteDialog(
             initialName = note.name,
             initialSharedId = note.sharedId,
-            currentUser = currentUser,
+            canShare = uiState.canShare,
             onDismiss = { showEditNoteDialog = null },
             onConfirm = { newName, newSharedId ->
                 val updatedNote = note.copy(name = newName, sharedId = newSharedId)
-                coroutineScope.launch {
-                    noteRepository.updateNote(updatedNote)
-                    onNoteUpdated(updatedNote)
-                }
+                viewModel.update(updatedNote)
                 showEditNoteDialog = null
             }
         )
@@ -114,9 +104,7 @@ fun NoteScreen(
             note = note,
             onDismiss = { showDeleteNoteDialog = null },
             onConfirm = {
-                coroutineScope.launch {
-                    noteRepository.deleteNote(note.id)
-                }
+                viewModel.delete(note)
                 showDeleteNoteDialog = null
             }
         )
@@ -126,9 +114,7 @@ fun NoteScreen(
         SubscribeNoteDialog(
             onDismiss = { showSubscribeDialog = false },
             onConfirm = { sharedId ->
-                coroutineScope.launch {
-                    noteRepository.subscribeToSharedNote(sharedId)
-                }
+                viewModel.subscribe(sharedId)
                 showSubscribeDialog = false
             }
         )
@@ -139,9 +125,7 @@ fun NoteScreen(
             sharedId = sharedId,
             onDismiss = { showUnsubscribeDialog = null },
             onConfirm = {
-                coroutineScope.launch {
-                    noteRepository.unsubscribeFromSharedNote(sharedId)
-                }
+                viewModel.unsubscribe(sharedId)
                 showUnsubscribeDialog = null
             }
         )
@@ -156,7 +140,7 @@ fun NoteScreen(
                     icon = { Icon(Icons.Default.Add, contentDescription = "新規ノート追加") },
                     text = { Text("新規ノート追加") }
                 )
-                if (currentUser != null) {
+                if (uiState.canShare) {
                     ExtendedFloatingActionButton(onClick = { showSubscribeDialog = true },
                         icon = { Icon(Icons.Default.GroupAdd, contentDescription = "共同編集に参加") },
                         text = { Text("共同編集に参加") })
@@ -169,12 +153,12 @@ fun NoteScreen(
                 .padding(padding)
                 .fillMaxSize()
         ) {
-            items(notes) { note ->
+            items(uiState.notes) { note ->
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clickable { onNoteSelected(note) }
+                        .clickable { viewModel.select(note) }
                 ) {
                     Row(
                         modifier = Modifier
@@ -195,14 +179,14 @@ fun NoteScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         IconButton(
                             onClick = { showDeleteNoteDialog = note },
-                            enabled = note.id != currentNoteId
+                            enabled = note.id != uiState.currentNoteId
                         ) {
                             Icon(Icons.Default.Delete, contentDescription = "削除")
                         }
                     }
                 }
             }
-            if (currentUser != null && subscribedNotes.isNotEmpty()) {
+            if (uiState.canShare && uiState.subscribedNotes.isNotEmpty()) {
                 item {
                     Text(
                         text = "共同編集中のノート",
@@ -210,14 +194,14 @@ fun NoteScreen(
                         modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)
                     )
                 }
-                items(subscribedNotes) { (sharedId, info) ->
+                items(uiState.subscribedNotes) { (sharedId, info) ->
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp)
                             .clickable(enabled = info != null) {
                                 if (info != null) {
-                                    onNoteSelected(
+                                    viewModel.select(
                                         Note(
                                             id = info.noteId,
                                             name = info.noteName,
@@ -256,7 +240,7 @@ fun NoteScreen(
 private fun EditNoteDialog(
     initialName: String = "",
     initialSharedId: String? = null,
-    currentUser: FirebaseUser?,
+    canShare: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String, String?) -> Unit
 ) {
@@ -275,7 +259,7 @@ private fun EditNoteDialog(
                     onValueChange = { noteName = it },
                     label = { Text("ノート名") }
                 )
-                if (currentUser != null) {
+                if (canShare) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(top = 16.dp)

@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ExpandLess
@@ -38,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,9 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.StampItem
-import net.eggc.ryoikumemo.data.TimelineRepository
 import net.eggc.ryoikumemo.ui.hasStampChanges
 import net.eggc.ryoikumemo.ui.components.datePickerMillisToLocalDate
 import net.eggc.ryoikumemo.ui.components.replaceDate
@@ -58,16 +52,62 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Calendar
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StampEditScreen(
     modifier: Modifier = Modifier,
+    viewModel: StampEditViewModel,
+    onUnsavedChangesChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onSaved: () -> Unit,
+) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is StampEditEvent.Saved -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+                    onUnsavedChangesChange(false)
+                    onSaved()
+                }
+
+                is StampEditEvent.Failed -> Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+                StampEditEvent.NotFound -> {
+                    Toast.makeText(context, "記録が見つかりませんでした", Toast.LENGTH_SHORT).show()
+                    onBack()
+                }
+            }
+        }
+    }
+    BackHandler(onBack = onBack)
+
+    uiState.stamp?.let { stamp ->
+        StampEditor(
+            modifier = modifier,
+            stampItem = stamp,
+            isCopying = uiState.isCopying,
+            suggestions = uiState.suggestions,
+            onUnsavedChangesChange = onUnsavedChangesChange,
+            onBack = onBack,
+            onSave = viewModel::save,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StampEditor(
+    modifier: Modifier,
     stampItem: StampItem,
-    timelineRepository: TimelineRepository,
-    note: Note,
-    isCopying: Boolean = false,
-    onUnsavedChangesChange: (Boolean) -> Unit = {},
+    isCopying: Boolean,
+    suggestions: List<String>,
+    onUnsavedChangesChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onSave: (Long, String) -> Unit
 ) {
@@ -75,19 +115,12 @@ fun StampEditScreen(
     var memoText by rememberSaveable { mutableStateOf(stampItem.note) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
-    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var suggestionsExpanded by rememberSaveable { mutableStateOf(false) }
 
     val hasChanges = hasStampChanges(stampItem, timestamp, memoText)
     SideEffect { onUnsavedChangesChange(hasChanges) }
     DisposableEffect(Unit) {
         onDispose { onUnsavedChangesChange(false) }
-    }
-
-    LaunchedEffect(stampItem.type) {
-        if (stampItem.type != net.eggc.ryoikumemo.data.StampType.MEMO) {
-            suggestions = timelineRepository.getStampNoteSuggestions(note.ownerId, note.id, stampItem.type).take(5)
-        }
     }
 
     if (showDatePicker) {

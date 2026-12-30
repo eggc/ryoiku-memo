@@ -1,0 +1,66 @@
+package net.eggc.ryoikumemo.ui.feature.review
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import net.eggc.ryoikumemo.data.AppPreferences
+import net.eggc.ryoikumemo.data.Note
+import net.eggc.ryoikumemo.data.StampType
+import net.eggc.ryoikumemo.data.TimelineItem
+import net.eggc.ryoikumemo.data.TimelineRepository
+import net.eggc.ryoikumemo.ui.WhileUiSubscribed
+import net.eggc.ryoikumemo.ui.feature.graph.SLEEP_TYPES
+import net.eggc.ryoikumemo.ui.flatMapNote
+import net.eggc.ryoikumemo.ui.launchCatching
+import java.io.File
+import java.time.LocalDate
+
+data class ReviewUiState(
+    /** グラフに重ねられる種類。読み込み中は空 */
+    val filterTypes: List<StampType> = emptyList(),
+    val selectedTypes: Set<StampType> = emptySet(),
+)
+
+sealed interface ReviewEvent {
+    data class PdfCreated(val file: File) : ReviewEvent
+    data object PdfFailed : ReviewEvent
+}
+
+class ReviewViewModel(
+    private val timelineRepository: TimelineRepository,
+    private val appPreferences: AppPreferences,
+    private val currentNote: StateFlow<Note?>,
+    private val createPdf: suspend (LocalDate, List<TimelineItem>, Set<StampType>) -> File,
+) : ViewModel() {
+    val uiState: StateFlow<ReviewUiState> =
+        combine(appPreferences.hiddenStampTypes, appPreferences.graphStampTypes) { hidden, saved ->
+            val filterTypes = StampType.entries.filter { it.name !in hidden && it !in SLEEP_TYPES }
+            ReviewUiState(filterTypes, filterTypes.filter { saved == null || it.name in saved }.toSet())
+        }.stateIn(viewModelScope, WhileUiSubscribed, ReviewUiState())
+
+    private val _events = Channel<ReviewEvent>(Channel.BUFFERED)
+    val events: Flow<ReviewEvent> = _events.receiveAsFlow()
+
+    /** 複数の月を同時に表示するので、月ごとに渡す。読み込み中は null */
+    fun monthItems(month: LocalDate): Flow<List<TimelineItem>?> =
+        currentNote.flatMapNote { timelineRepository.getTimelineItemsForMonthFlow(it.ownerId, it.id, month) }
+
+    fun selectTypes(types: Set<StampType>) {
+        viewModelScope.launch { appPreferences.saveGraphStampTypes(types.map { it.name }.toSet()) }
+    }
+
+    fun sharePdf(month: LocalDate, types: Set<StampType>) {
+        val note = currentNote.value ?: return
+        launchCatching(onFailure = { _events.send(ReviewEvent.PdfFailed) }) {
+            val items = timelineRepository.getTimelineItemsForMonthFlow(note.ownerId, note.id, month).first()
+            _events.send(ReviewEvent.PdfCreated(createPdf(month, items, types)))
+        }
+    }
+}

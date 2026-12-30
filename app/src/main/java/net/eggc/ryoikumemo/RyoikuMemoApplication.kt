@@ -12,6 +12,8 @@ private const val FIRESTORE_EMULATOR_PORT = 8080
 private const val AUTH_EMULATOR_PORT = 9099
 
 class RyoikuMemoApplication : Application() {
+    val container by lazy { AppContainer(this) }
+
     override fun onCreate() {
         super.onCreate()
         configureFirestore()

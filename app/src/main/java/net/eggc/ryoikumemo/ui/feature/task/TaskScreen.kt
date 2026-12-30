@@ -1,5 +1,6 @@
 package net.eggc.ryoikumemo.ui.feature.task
 
+import androidx.compose.runtime.LaunchedEffect
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -33,8 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,29 +42,34 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import net.eggc.ryoikumemo.data.Note
-import net.eggc.ryoikumemo.data.TaskRepository
 import net.eggc.ryoikumemo.data.Task
 
 @Composable
 fun TaskScreen(
     modifier: Modifier = Modifier,
-    taskRepository: TaskRepository,
-    note: Note
+    viewModel: TaskViewModel,
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-
-    // 初期読み込み状態を null で表現
-    val tasks by remember(note.id) {
-        taskRepository.getTasksFlow(note.ownerId, note.id)
-    }.collectAsState(initial = null)
+    val uiState by viewModel.uiState.collectAsState()
+    val tasks = uiState.tasks
+    val isProcessing = uiState.isProcessing
 
     var newTaskName by rememberSaveable { mutableStateOf("") }
-    var isProcessing by remember { mutableStateOf(false) }
 
     val listState = rememberLazyListState()
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                TaskEvent.Added -> {
+                    newTaskName = ""
+                    listState.animateScrollToItem(0)
+                }
+
+                is TaskEvent.Failed -> Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -89,21 +93,7 @@ fun TaskScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     enabled = !isProcessing && newTaskName.isNotBlank(),
-                    onClick = {
-                        coroutineScope.launch {
-                            isProcessing = true
-                            try {
-                                taskRepository.createTask(note.ownerId, note.id, newTaskName)
-                                newTaskName = ""
-                                // 追加後に先頭へスクロール
-                                listState.animateScrollToItem(0)
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "タスクの作成に失敗しました", Toast.LENGTH_SHORT).show()
-                            } finally {
-                                isProcessing = false
-                            }
-                        }
-                    }
+                    onClick = { viewModel.add(newTaskName) }
                 ) {
                     Text("追加")
                 }
@@ -125,7 +115,7 @@ fun TaskScreen(
                     state = listState,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (tasks!!.isEmpty()) {
+                    if (tasks.isEmpty()) {
                         item {
                             Text(
                                 text = "タスクはありません。",
@@ -135,30 +125,12 @@ fun TaskScreen(
                             )
                         }
                     } else {
-                        items(tasks!!, key = { it.id }) { task ->
+                        items(tasks, key = { it.id }) { task ->
                             TaskItem(
                                 task = task,
                                 enabled = !isProcessing,
-                                onToggle = {
-                                    coroutineScope.launch {
-                                        isProcessing = true
-                                        try {
-                                            taskRepository.updateTaskProgress(note.ownerId, note.id, task.id, !task.isCompleted)
-                                        } finally {
-                                            isProcessing = false
-                                        }
-                                    }
-                                },
-                                onDelete = {
-                                    coroutineScope.launch {
-                                        isProcessing = true
-                                        try {
-                                            taskRepository.deleteTask(note.ownerId, note.id, task.id)
-                                        } finally {
-                                            isProcessing = false
-                                        }
-                                    }
-                                }
+                                onToggle = { viewModel.toggle(task) },
+                                onDelete = { viewModel.delete(task) }
                             )
                         }
                     }

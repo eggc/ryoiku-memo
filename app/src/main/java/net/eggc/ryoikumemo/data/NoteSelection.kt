@@ -1,6 +1,4 @@
-package net.eggc.ryoikumemo.ui
-
-import net.eggc.ryoikumemo.data.Note
+package net.eggc.ryoikumemo.data
 
 /** 前回選んだノートが今も使えればそのノートを、使えなければ null を返す */
 fun findSelectableNote(lastNote: Note?, ownNotes: List<Note>, subscribedIds: List<String>): Note? {

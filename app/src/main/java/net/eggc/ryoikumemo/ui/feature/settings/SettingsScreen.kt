@@ -1,6 +1,5 @@
 package net.eggc.ryoikumemo.ui.feature.settings
 
-import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -34,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,22 +43,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.google.firebase.auth.FirebaseUser
-import kotlinx.coroutines.launch
-import net.eggc.ryoikumemo.data.CsvExportManager
-import net.eggc.ryoikumemo.data.CsvImportManager
 import net.eggc.ryoikumemo.data.Note
-import net.eggc.ryoikumemo.data.NoteRepository
-import net.eggc.ryoikumemo.data.TimelineRepository
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import net.eggc.ryoikumemo.data.User
 
 
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
-    currentUser: FirebaseUser?,
-    notes: List<Note>,
-    noteRepository: NoteRepository,
-    timelineRepository: TimelineRepository,
+    viewModel: SettingsViewModel,
     onLogoutClick: () -> Unit,
     onLoginClick: () -> Unit,
     onLinkGoogleAccountClick: () -> Unit,
@@ -68,63 +60,32 @@ fun SettingsScreen(
     onPrivacyPolicyClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
+    val uiState by viewModel.uiState.collectAsState()
+    val currentUser = uiState.user
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
 
     var showExportDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
 
-    var noteToExport by remember { mutableStateOf<Note?>(null) }
-    var noteToImport by remember { mutableStateOf<Note?>(null) }
-
-    val csvImportManager = remember(timelineRepository) { CsvImportManager(context, timelineRepository) }
-    val csvExportManager = remember(timelineRepository) { CsvExportManager(context, timelineRepository) }
-
     val createDocumentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/csv")
-    ) { uri: Uri? ->
-        if (uri != null && noteToExport != null) {
-            coroutineScope.launch {
-                val result = csvExportManager.exportCsv(uri, noteToExport!!)
-                if (result.isSuccess) {
-                    Toast.makeText(context, "エクスポートが完了しました", Toast.LENGTH_SHORT).show()
-                } else {
-                    val error = result.exceptionOrNull()
-                    Toast.makeText(context, "エラーが発生しました: ${error?.message}", Toast.LENGTH_LONG).show()
-                }
-                noteToExport = null
-            }
-        } else {
-            noteToExport = null
-        }
-    }
-
+        contract = ActivityResultContracts.CreateDocument("text/csv"),
+        onResult = viewModel::exportTo,
+    )
     val importContentLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null && noteToImport != null) {
-            coroutineScope.launch {
-                val result = csvImportManager.importCsv(uri, noteToImport!!)
-                if (result.isSuccess) {
-                    val count = result.getOrNull() ?: 0
-                    Toast.makeText(context, "${count}件のデータをインポートしました", Toast.LENGTH_SHORT).show()
-                } else {
-                    val error = result.exceptionOrNull()
-                    Toast.makeText(context, "エラーが発生しました: ${error?.message}", Toast.LENGTH_LONG).show()
-                }
-                noteToImport = null
-            }
-        } else {
-            noteToImport = null
-        }
-    }
+        contract = ActivityResultContracts.GetContent(),
+        onResult = viewModel::importFrom,
+    )
 
     if (showExportDialog) {
         NoteSelectionDialog(
             title = "エクスポートするノートを選択",
-            notes = notes,
+            notes = uiState.notes,
             onDismiss = { showExportDialog = false },
             onNoteSelected = {
-                noteToExport = it
+                viewModel.selectNote(it)
                 createDocumentLauncher.launch("ryoiku_memo_${it.name}.csv")
                 showExportDialog = false
             }
@@ -134,10 +95,10 @@ fun SettingsScreen(
     if (showImportDialog) {
         NoteSelectionDialog(
             title = "インポート先のノートを選択",
-            notes = notes,
+            notes = uiState.notes,
             onDismiss = { showImportDialog = false },
             onNoteSelected = {
-                noteToImport = it
+                viewModel.selectNote(it)
                 importContentLauncher.launch("text/*")
                 showImportDialog = false
             }
@@ -338,7 +299,7 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun UserInfoCard(currentUser: FirebaseUser, onLogoutClick: () -> Unit) {
+private fun UserInfoCard(currentUser: User, onLogoutClick: () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth()
     ) {

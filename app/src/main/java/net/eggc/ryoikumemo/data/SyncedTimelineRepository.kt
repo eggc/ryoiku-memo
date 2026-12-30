@@ -4,6 +4,7 @@ import android.util.Log
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import net.eggc.ryoikumemo.data.local.TimelineLocalDataSource
 import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
@@ -84,6 +86,8 @@ class SyncedTimelineRepository(
         return local.getNoteSuggestions(ownerId, noteId, type)
     }
 
+    // 画面を離れて中断されると端末とサーバーの内容がずれるので、両方の書き込みが終わるまで中断しない
+
     override suspend fun saveStamp(ownerId: String, noteId: String, stampType: StampType, note: String, timestamp: Long) {
         val unused = findUnusedTimestamp(ownerId, noteId, timestamp)
         saveStamps(ownerId, noteId, listOf(StampItem(unused, stampType, note, remote.operatorName)))
@@ -96,8 +100,10 @@ class SyncedTimelineRepository(
         }
         val unused = findUnusedTimestamp(ownerId, noteId, timestamp)
         val updated = StampItem(unused, original.type, note, remote.operatorName)
-        local.replace(ownerId, noteId, original.timestamp, updated)
-        remote.replaceStamp(ownerId, noteId, original, updated)
+        withContext(NonCancellable) {
+            local.replace(ownerId, noteId, original.timestamp, updated)
+            remote.replaceStamp(ownerId, noteId, original, updated)
+        }
     }
 
     /** 日時が記録の識別子なので、使われていれば別の記録を上書きしないようにずらす */
@@ -108,14 +114,18 @@ class SyncedTimelineRepository(
     }
 
     override suspend fun saveStamps(ownerId: String, noteId: String, stamps: List<StampItem>) {
-        local.upsertAll(ownerId, noteId, stamps)
-        remote.saveStamps(ownerId, noteId, stamps)
+        withContext(NonCancellable) {
+            local.upsertAll(ownerId, noteId, stamps)
+            remote.saveStamps(ownerId, noteId, stamps)
+        }
     }
 
     override suspend fun deleteTimelineItem(ownerId: String, noteId: String, item: TimelineItem) {
         if (item is StampItem) {
-            local.deleteByTimestamp(ownerId, noteId, item.timestamp)
-            remote.deleteStamp(ownerId, noteId, item)
+            withContext(NonCancellable) {
+                local.deleteByTimestamp(ownerId, noteId, item.timestamp)
+                remote.deleteStamp(ownerId, noteId, item)
+            }
         }
     }
 }

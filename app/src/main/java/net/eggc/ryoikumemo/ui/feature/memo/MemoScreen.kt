@@ -40,8 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import net.eggc.ryoikumemo.data.Memo
-import net.eggc.ryoikumemo.data.MemoRepository
-import net.eggc.ryoikumemo.data.Note
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -54,19 +52,12 @@ private val IntSetSaver = listSaver<Set<Int>, Int>(save = { it.toList() }, resto
 @Composable
 fun MemoScreen(
     modifier: Modifier = Modifier,
-    memoRepository: MemoRepository,
-    note: Note,
+    viewModel: MemoViewModel,
     onUnsavedChangesChange: (Boolean) -> Unit,
     requestLeave: (() -> Unit) -> Unit,
 ) {
-    val memos by remember(memoRepository, note.ownerId, note.id) {
-        memoRepository.getMemosFlow(note.ownerId, note.id)
-    }.collectAsState(initial = null)
-
-    var openedId by rememberSaveable(note.id) { mutableStateOf<String?>(null) }
-    var isEditing by rememberSaveable(note.id) { mutableStateOf(false) }
-
-    val opened = memos?.firstOrNull { it.id == openedId }
+    val uiState by viewModel.uiState.collectAsState()
+    val (memos, opened, isEditing) = uiState
 
     when {
         memos == null -> Column(
@@ -76,7 +67,7 @@ fun MemoScreen(
         ) { CircularProgressIndicator() }
 
         isEditing -> {
-            val close = { requestLeave { isEditing = false } }
+            val close = { requestLeave(viewModel::finishEditing) }
             BackHandler(onBack = close)
             MemoEditor(
                 modifier = modifier,
@@ -84,35 +75,28 @@ fun MemoScreen(
                 onUnsavedChangesChange = onUnsavedChangesChange,
                 onClose = close,
                 onSave = { title, body ->
-                    openedId = memoRepository.saveMemo(note.ownerId, note.id, openedId, title, body)
+                    viewModel.save(title, body)
                     onUnsavedChangesChange(false)
-                    isEditing = false
                 },
             )
         }
 
         opened != null -> {
-            BackHandler { openedId = null }
+            BackHandler(onBack = viewModel::close)
             MemoView(
                 modifier = modifier,
                 memo = opened,
-                onBack = { openedId = null },
-                onEdit = { isEditing = true },
-                onDelete = {
-                    openedId = null
-                    memoRepository.deleteMemo(note.ownerId, note.id, opened.id)
-                },
+                onBack = viewModel::close,
+                onEdit = viewModel::startEditing,
+                onDelete = { viewModel.delete(opened) },
             )
         }
 
         else -> MemoList(
             modifier = modifier,
-            memos = memos.orEmpty(),
-            onOpen = { openedId = it.id },
-            onAdd = {
-                openedId = null
-                isEditing = true
-            },
+            memos = memos,
+            onOpen = viewModel::open,
+            onAdd = viewModel::startAdding,
         )
     }
 }

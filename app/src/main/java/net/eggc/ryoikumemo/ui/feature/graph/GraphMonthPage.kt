@@ -27,21 +27,18 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import net.eggc.ryoikumemo.data.Note
-import net.eggc.ryoikumemo.data.TimelineRepository
 import net.eggc.ryoikumemo.data.StampType
 import java.time.LocalDate
+import kotlinx.coroutines.flow.Flow
+import net.eggc.ryoikumemo.data.TimelineItem
 
 @Composable
 fun GraphMonthPage(
-    timelineRepository: TimelineRepository,
-    note: Note,
+    items: Flow<List<TimelineItem>?>,
     month: LocalDate,
     selectedTypes: Set<StampType>,
 ) {
-    val timelineItems by remember(note.id, month) {
-        timelineRepository.getTimelineItemsForMonthFlow(note.ownerId, note.id, month)
-    }.collectAsState(initial = null)
+    val timelineItems by items.collectAsState(initial = null)
 
     val sleepData = remember(timelineItems) { buildSleepIntervals(timelineItems ?: emptyList(), month) }
 

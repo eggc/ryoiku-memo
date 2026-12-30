@@ -1,6 +1,5 @@
-package net.eggc.ryoikumemo.ui
+package net.eggc.ryoikumemo.data
 
-import net.eggc.ryoikumemo.data.Note
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
