@@ -55,7 +55,7 @@ net.eggc.ryoikumemo/
 │   ├── Firestore*.kt           # Firestore実装
 │   ├── SyncedTimelineRepository.kt  # Room と Firestore の差分同期
 │   ├── local/                  # Room
-│   └── AppPreferences.kt       # 端末の設定（SharedPreferences）
+│   └── AppPreferences.kt       # 端末の設定（DataStore）
 ```
 
 ## 画面の作り方
