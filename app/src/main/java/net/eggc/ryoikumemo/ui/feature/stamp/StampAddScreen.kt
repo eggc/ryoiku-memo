@@ -1,6 +1,6 @@
 package net.eggc.ryoikumemo.ui.feature.stamp
 
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.Surface
@@ -28,69 +28,34 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.style.TextOverflow
-import net.eggc.ryoikumemo.data.StampItem
-import net.eggc.ryoikumemo.ui.components.StringSetSaver
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
-import net.eggc.ryoikumemo.data.AppPreferences
-import net.eggc.ryoikumemo.data.Note
-import net.eggc.ryoikumemo.data.TimelineRepository
 import net.eggc.ryoikumemo.data.StampType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StampAddScreen(
     modifier: Modifier = Modifier,
-    timelineRepository: TimelineRepository,
-    note: Note?,
+    viewModel: StampAddViewModel,
     onBack: () -> Unit,
-    onStampSaved: () -> Unit,
     onStampSelected: (StampType) -> Unit,
     onShortcutSelected: (StampShortcut) -> Unit
 ) {
-    val context = LocalContext.current
-    val appPreferences = remember { AppPreferences(context) }
-
-    var isCustomizing by rememberSaveable { mutableStateOf(false) }
-    var hiddenStampTypes by rememberSaveable(stateSaver = StringSetSaver) {
-        mutableStateOf(appPreferences.getHiddenStampTypes())
-    }
-
-    val visibleStampTypes = StampType.entries.filter { !hiddenStampTypes.contains(it.name) }
-
-    var hiddenSections by rememberSaveable(stateSaver = StringSetSaver) {
-        mutableStateOf(appPreferences.getHiddenShortcutSections())
-    }
-
-    var recentItems by remember { mutableStateOf<List<StampItem>>(emptyList()) }
-    LaunchedEffect(note?.ownerId, note?.id) {
-        if (note != null) {
-            val from = LocalDate.now().minusDays(FREQUENT_DAYS)
-                .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            recentItems = timelineRepository.getStampItemsSince(note.ownerId, note.id, from)
-        }
-    }
-    val shortcuts = remember(recentItems, hiddenStampTypes) {
-        buildStampShortcuts(recentItems, LocalDateTime.now(), hiddenStampTypes)
-    }
+    val uiState by viewModel.uiState.collectAsState()
+    val isCustomizing = uiState.isCustomizing
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -114,20 +79,18 @@ fun StampAddScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 if (isCustomizing) {
-                    TextButton(onClick = {
-                        appPreferences.saveHiddenStampTypes(hiddenStampTypes)
-                        appPreferences.saveHiddenShortcutSections(hiddenSections)
-                        isCustomizing = false
-                    }) {
+                    TextButton(onClick = viewModel::finishCustomizing) {
                         Text("完了")
                     }
                 } else {
-                    TextButton(onClick = { isCustomizing = true }) {
+                    TextButton(onClick = viewModel::startCustomizing) {
                         Text("カスタマイズ")
                     }
                 }
             }
 
+            // 非表示にした種類が一瞬見えないように、設定を読み込むまで何も出さない
+            val visibility = uiState.visibility ?: return@Column
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 104.dp),
                 modifier = Modifier
@@ -136,31 +99,29 @@ fun StampAddScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val itemsToShow = if (isCustomizing) StampType.entries else visibleStampTypes
-                if (isCustomizing) {
-                    sectionSwitches(hiddenSections) { hiddenSections = it }
+                val itemsToShow = if (isCustomizing) {
+                    StampType.entries
                 } else {
-                    shortcutSections(shortcuts, hiddenSections, onShortcutSelected)
+                    StampType.entries.filter { it.name !in visibility.hiddenTypes }
+                }
+                if (isCustomizing) {
+                    sectionSwitches(visibility.hiddenSections, viewModel::setHiddenSections)
+                } else {
+                    shortcutSections(uiState.shortcuts, visibility.hiddenSections, onShortcutSelected)
                 }
                 items(itemsToShow) { stampType ->
                     StampButton(
                         type = stampType,
                         onClick = {
-                            if (!isCustomizing && note != null) {
+                            if (!isCustomizing) {
                                 onStampSelected(stampType)
                             }
                         }
                     ) {
                         if (isCustomizing) {
                             Switch(
-                                checked = !hiddenStampTypes.contains(stampType.name),
-                                onCheckedChange = { isChecked ->
-                                    hiddenStampTypes = if (isChecked) {
-                                        hiddenStampTypes - stampType.name
-                                    } else {
-                                        hiddenStampTypes + stampType.name
-                                    }
-                                }
+                                checked = stampType.name !in visibility.hiddenTypes,
+                                onCheckedChange = { viewModel.setTypeVisible(stampType, it) }
                             )
                         }
                     }

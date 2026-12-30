@@ -1,17 +1,13 @@
 package net.eggc.ryoikumemo.ui.feature.timeline
 
-import android.util.Log
-import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -31,41 +27,32 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
-import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.StampItem
 import net.eggc.ryoikumemo.data.StampType
 import net.eggc.ryoikumemo.data.TimelineItem
-import net.eggc.ryoikumemo.data.TimelineRepository
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.Flow
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun TimelineMonthPage(
-    timelineRepository: TimelineRepository,
-    note: Note,
-    month: LocalDate,
+    items: Flow<List<TimelineItem>?>,
     selectedFilters: Set<StampType>,
     targetDate: LocalDate?,
     onTargetDateScrolled: () -> Unit,
     onCopyStampClick: (Long) -> Unit,
     onEditStampClick: (Long) -> Unit,
+    onDeleteStamp: (TimelineItem) -> Unit,
     onDateClick: () -> Unit
 ) {
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    val timelineItems by remember(timelineRepository, note.ownerId, note.id, month) {
-        timelineRepository.getTimelineItemsForMonthFlow(note.ownerId, note.id, month)
-    }.collectAsState(initial = null)
+    val timelineItems by items.collectAsState(initial = null)
 
     var showDeleteDialogFor by remember { mutableStateOf<TimelineItem?>(null) }
     val listState = rememberLazyListState()
@@ -107,16 +94,8 @@ fun TimelineMonthPage(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        coroutineScope.launch {
-                            try {
-                                timelineRepository.deleteTimelineItem(note.ownerId, note.id, itemToDelete)
-                                showDeleteDialogFor = null
-                                Toast.makeText(context, "削除しました", Toast.LENGTH_SHORT).show()
-                            } catch (e: Exception) {
-                                Log.e("TimelineScreen", "Failed to delete timeline item", e)
-                                Toast.makeText(context, "データの削除に失敗しました", Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                        onDeleteStamp(itemToDelete)
+                        showDeleteDialogFor = null
                     }
                 ) {
                     Text("はい")

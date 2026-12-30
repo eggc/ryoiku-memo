@@ -39,10 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import net.eggc.ryoikumemo.data.AppPreferences
-import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.StampType
-import net.eggc.ryoikumemo.data.TimelineRepository
 import net.eggc.ryoikumemo.ui.components.MonthSelector
 import net.eggc.ryoikumemo.ui.components.StampTypeSetSaver
 import net.eggc.ryoikumemo.ui.components.datePickerMillisToLocalDate
@@ -50,6 +47,9 @@ import net.eggc.ryoikumemo.ui.components.isShortScreen
 import net.eggc.ryoikumemo.ui.components.toDatePickerMillis
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import android.widget.Toast
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.collectAsState
 
 private val BASE_MONTH = LocalDate.of(2020, 1, 1)
 
@@ -57,8 +57,7 @@ private val BASE_MONTH = LocalDate.of(2020, 1, 1)
 @Composable
 fun TimelineScreen(
     modifier: Modifier = Modifier,
-    timelineRepository: TimelineRepository,
-    note: Note,
+    viewModel: TimelineViewModel,
     currentMonth: LocalDate,
     onMonthChange: (LocalDate) -> Unit,
     onCopyStampClick: (Long) -> Unit,
@@ -71,10 +70,15 @@ fun TimelineScreen(
     var targetDate by remember { mutableStateOf<LocalDate?>(null) }
 
     val context = LocalContext.current
-    val appPreferences = remember { AppPreferences(context) }
-    val hiddenStampTypes = remember { appPreferences.getHiddenStampTypes() }
+    val uiState by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
 
     var selectedFilters by rememberSaveable(stateSaver = StampTypeSetSaver) { mutableStateOf(setOf<StampType>()) }
+    // 選んだ後にカスタマイズで非表示にした種類は、解除できなくなるので絞り込みに使わない
+    val activeFilters = selectedFilters.intersect(uiState.filterTypes.toSet())
 
     LaunchedEffect(pagerState.currentPage) {
         val month = BASE_MONTH.plusMonths(pagerState.currentPage.toLong())
@@ -131,8 +135,8 @@ fun TimelineScreen(
             }
             val filterBar = @Composable { filterModifier: Modifier ->
                 TimelineFilterBar(
-                    selectedFilters = selectedFilters,
-                    hiddenStampTypes = hiddenStampTypes,
+                    types = uiState.filterTypes,
+                    selectedFilters = activeFilters,
                     onFilterChange = { selectedFilters = it },
                     modifier = filterModifier,
                 )
@@ -153,14 +157,13 @@ fun TimelineScreen(
             ) { page ->
                 val month = BASE_MONTH.plusMonths(page.toLong())
                 TimelineMonthPage(
-                    timelineRepository = timelineRepository,
-                    note = note,
-                    month = month,
-                    selectedFilters = selectedFilters,
+                    items = remember(viewModel, month) { viewModel.monthItems(month) },
+                    selectedFilters = activeFilters,
                     targetDate = if (targetDate?.year == month.year && targetDate?.month == month.month) targetDate else null,
                     onTargetDateScrolled = { targetDate = null },
                     onCopyStampClick = { onCopyStampClick(it) },
                     onEditStampClick = { onEditStampClick(it) },
+                    onDeleteStamp = viewModel::delete,
                     onDateClick = { showJumpDatePicker = true }
                 )
             }
@@ -181,21 +184,20 @@ fun TimelineScreen(
 
 @Composable
 fun TimelineFilterBar(
+    types: List<StampType>,
     selectedFilters: Set<StampType>,
-    hiddenStampTypes: Set<String>,
     onFilterChange: (Set<StampType>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val filterOptions = StampType.entries.filter { !hiddenStampTypes.contains(it.name) }
-
     LazyRow(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .heightIn(min = 40.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        items(filterOptions) { type ->
+        items(types) { type ->
             val isSelected = selectedFilters.contains(type)
             Surface(
                 modifier = Modifier

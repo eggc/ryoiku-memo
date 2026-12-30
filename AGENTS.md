@@ -34,11 +34,13 @@
 機能単位でパッケージを分割し、関心の分離を徹底しています。
 ```
 net.eggc.ryoikumemo/
+├── AppContainer.kt         # アプリ全体で1つだけ持つもの（Repository、選択中のノート等）
 ├── ui/                     # UIレイヤー
-│   ├── MainViewModel.kt    # アプリ全体の共通状態（ノート、Auth等）を管理
+│   ├── MainViewModel.kt    # 表示中の月と、画面を離れるときの確認
 │   ├── AppDestinations.kt  # ナビゲーション定義
+│   ├── RyoikumemoNavHost.kt # 画面と ViewModel の組み立て
 │   ├── components/         # 共通部品 (MonthSelector等)
-│   └── feature/            # 機能単位のパッケージ
+│   └── feature/            # 機能単位のパッケージ。画面と ViewModel を同じ場所に置く
 │       ├── timeline/       # タイムライン画面（Screen, MonthPage, Card等）
 │       ├── stamp/          # きろく入力・ダイアログ
 │       ├── task/           # タスク管理画面
@@ -46,6 +48,7 @@ net.eggc.ryoikumemo/
 │       ├── note/           # ノート切り替え・管理
 │       └── settings/       # 設定・アカウント・規約
 ├── data/                   # データレイヤー
+│   ├── NoteSession.kt          # 使えるノートと選択中のノート
 │   ├── NoteRepository.kt       # ノート・共有管理
 │   ├── TimelineRepository.kt   # スタンプ・記録管理
 │   ├── TaskRepository.kt       # タスク管理
@@ -54,6 +57,15 @@ net.eggc.ryoikumemo/
 │   ├── local/                  # Room
 │   └── AppPreferences.kt       # 端末の設定（SharedPreferences）
 ```
+
+## 画面の作り方
+- 流れは 画面 → ViewModel → Repository に固定します。画面から Repository や `AppPreferences` を直接使わないでください。
+- データを扱う画面ごとに、ViewModel と UiState を1つ持ちます。規約やツール一覧など、データを扱わない画面には作りません。
+- 画面はデータの表示と操作の通知だけにします。ダイアログの開閉、スクロール位置、入力途中の文字は画面に残します。
+- 保存の完了や失敗のように1度だけ伝えるものは、UiState ではなく `Channel` で流します。
+- 月をめくる画面は複数の月を同時に表示するので、月ごとの `Flow` を ViewModel から渡します。
+- ViewModel に `Context` や Firebase を持たせません。必要なものは `AppContainer` から渡し、JVM でテストできるようにします。
+- UseCase 層や Hilt は、この規模では入れません。
 
 ## テスト戦略
 エミュレータの起動やテストの実行手順は `README.md` を参照してください。
@@ -82,8 +94,9 @@ net.eggc.ryoikumemo/
   - サジェストは `ExposedDropdownMenu` ではなくアコーディオン方式を採用し、ダイアログ自体の伸縮でボタンの隠れを回避します。
 
 ## 実装ガイドライン
-- **MainActivity の軽量化**: `MainActivity` はナビゲーション host と、アプリ全体で共有されるダイアログ（スタンプ編集など）の管理に限定。
-- **データストリーム**: データの取得には `Flow` を使用し、`collectAsState` で UI に反映します。
+- **MainActivity の軽量化**: `MainActivity` は共通の枠（上下のバー）と、変更の破棄を確認するダイアログに限定。
+- **画面遷移**: Navigation Compose を使用。移動は `MainViewModel.navigateTo` を通し、未保存の変更を確認なしに捨てないようにします。
+- **データストリーム**: データの取得には `Flow` を使用し、ViewModel の UiState にまとめて `collectAsState` で UI に反映します。
 - **非推奨 API への対応**:
   - `ClickableText` ではなく `Text` と `AnnotatedString` のリンク機能を使用。
 - **エラーハンドリング**: Firestore の権限エラー等でアプリがクラッシュしないよう、リスナー内での安全な空リスト返却を徹底。
