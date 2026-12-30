@@ -66,7 +66,6 @@ fun SettingsScreen(
     onLinkGoogleAccountClick: () -> Unit,
     onTermsClick: () -> Unit,
     onPrivacyPolicyClick: () -> Unit,
-    onRefreshNotes: () -> Unit,
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -177,7 +176,6 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    onRefreshNotes()
                                     showExportDialog = true
                                 }
                                 .padding(16.dp),
@@ -193,7 +191,6 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    onRefreshNotes()
                                     showImportDialog = true
                                 }
                                 .padding(16.dp),

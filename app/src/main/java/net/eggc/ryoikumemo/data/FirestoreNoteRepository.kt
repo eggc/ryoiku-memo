@@ -2,6 +2,7 @@ package net.eggc.ryoikumemo.data
 
 import android.util.Log
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.QuerySnapshot
@@ -152,11 +153,26 @@ class FirestoreNoteRepository(
         userDocRef.update(subscription).await()
     }
 
+    private fun mapSnapshotToSubscribedIds(snapshot: DocumentSnapshot?): List<String> {
+        @Suppress("UNCHECKED_CAST")
+        return snapshot?.get("subscribedNoteIds") as? List<String> ?: emptyList()
+    }
+
+    override fun getSubscribedNoteIdsFlow(): Flow<List<String>> = callbackFlow {
+        val subscription = userDocRef.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.e(tag, "getSubscribedNoteIdsFlow error", error)
+                trySend(emptyList())
+                return@addSnapshotListener
+            }
+            trySend(mapSnapshotToSubscribedIds(snapshot))
+        }
+        awaitClose { subscription.remove() }
+    }
+
     override suspend fun getSubscribedNoteIds(): List<String> {
         Log.d(tag, "API CALL: getSubscribedNoteIds()")
-        val snapshot = userDocRef.get().await()
-        @Suppress("UNCHECKED_CAST")
-        return snapshot.get("subscribedNoteIds") as? List<String> ?: emptyList()
+        return mapSnapshotToSubscribedIds(userDocRef.get().await())
     }
 
     override suspend fun getNoteBySharedId(sharedId: String): SharedNoteInfo? {

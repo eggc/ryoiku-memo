@@ -107,6 +107,13 @@ class FirestoreNoteRepositoryTest {
     }
 
     @Test
+    fun getSubscribedNoteIdsFlow_emitsCurrentIds() = runBlocking {
+        repository.subscribeToSharedNote("shared-xyz")
+
+        assertEquals(listOf("shared-xyz"), repository.getSubscribedNoteIdsFlow().first())
+    }
+
+    @Test
     fun getNoteBySharedId_returnsNullIfNotFound() = runBlocking {
         val info = repository.getNoteBySharedId("non-existent")
         assertNull(info)

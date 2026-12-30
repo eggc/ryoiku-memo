@@ -45,6 +45,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.aventrix.jnanoid.jnanoid.NanoIdUtils
 import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import net.eggc.ryoikumemo.data.Note
 import net.eggc.ryoikumemo.data.NoteRepository
@@ -56,14 +58,14 @@ import java.util.Random
 fun NoteScreen(
     modifier: Modifier = Modifier,
     noteRepository: NoteRepository,
+    notes: List<Note>,
+    subscribedNoteIds: List<String>,
     currentUser: FirebaseUser?,
     onNoteSelected: (Note) -> Unit,
     currentNoteId: String,
-    onNoteUpdated: (Note) -> Unit,
-    onNotesChanged: () -> Unit = {}
+    onNoteUpdated: (Note) -> Unit
 ) {
     val coroutineScope = rememberCoroutineScope()
-    var notes by remember { mutableStateOf<List<Note>>(emptyList()) }
     var subscribedNotes by remember { mutableStateOf<List<Pair<String, SharedNoteInfo?>>>(emptyList()) }
     var showAddNoteDialog by remember { mutableStateOf(false) }
     var showEditNoteDialog by remember { mutableStateOf<Note?>(null) }
@@ -71,21 +73,10 @@ fun NoteScreen(
     var showSubscribeDialog by remember { mutableStateOf(false) }
     var showUnsubscribeDialog by remember { mutableStateOf<String?>(null) }
 
-    fun refreshNotes() {
-        coroutineScope.launch {
-            notes = noteRepository.getNotes()
-            if (currentUser != null) {
-                val ids = noteRepository.getSubscribedNoteIds()
-                subscribedNotes = ids.map {
-                    it to noteRepository.getNoteBySharedId(it)
-                }
-            }
-            onNotesChanged()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        refreshNotes()
+    LaunchedEffect(noteRepository, subscribedNoteIds) {
+        subscribedNotes = subscribedNoteIds
+            .map { async { it to noteRepository.getNoteBySharedId(it) } }
+            .awaitAll()
     }
 
     if (showAddNoteDialog) {
@@ -95,7 +86,6 @@ fun NoteScreen(
             onConfirm = { noteName, sharedId ->
                 coroutineScope.launch {
                     noteRepository.createNote(noteName, sharedId)
-                    refreshNotes()
                 }
                 showAddNoteDialog = false
             }
@@ -112,7 +102,6 @@ fun NoteScreen(
                 val updatedNote = note.copy(name = newName, sharedId = newSharedId)
                 coroutineScope.launch {
                     noteRepository.updateNote(updatedNote)
-                    refreshNotes()
                     onNoteUpdated(updatedNote)
                 }
                 showEditNoteDialog = null
@@ -127,7 +116,6 @@ fun NoteScreen(
             onConfirm = {
                 coroutineScope.launch {
                     noteRepository.deleteNote(note.id)
-                    refreshNotes()
                 }
                 showDeleteNoteDialog = null
             }
@@ -140,7 +128,6 @@ fun NoteScreen(
             onConfirm = { sharedId ->
                 coroutineScope.launch {
                     noteRepository.subscribeToSharedNote(sharedId)
-                    refreshNotes()
                 }
                 showSubscribeDialog = false
             }
@@ -154,7 +141,6 @@ fun NoteScreen(
             onConfirm = {
                 coroutineScope.launch {
                     noteRepository.unsubscribeFromSharedNote(sharedId)
-                    refreshNotes()
                 }
                 showUnsubscribeDialog = null
             }

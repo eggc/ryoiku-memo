@@ -20,6 +20,7 @@ interface NoteRepository {
 
     suspend fun subscribeToSharedNote(sharedId: String)
     suspend fun unsubscribeFromSharedNote(sharedId: String)
+    fun getSubscribedNoteIdsFlow(): Flow<List<String>>
     suspend fun getSubscribedNoteIds(): List<String>
 
     suspend fun getNoteBySharedId(sharedId: String): SharedNoteInfo?
