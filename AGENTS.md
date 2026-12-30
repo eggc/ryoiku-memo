@@ -29,6 +29,12 @@
 - **Android Gradle Plugin (AGP)**: 8.5.0 以上
 - **Gradle**: 8.13 以上
 - **ビルド設定**: `gradle/gradle-daemon-jvm.properties` によりビルド環境の JDK を 21 に固定しています。
+- **ライブラリの版**: 新しい版は、今より高い compileSdk や AGP を求めることがあります。上げる前に要件を確認してください。例えば navigation-compose 2.10 系は compileSdk 37 と AGP 9.1 以上が必要なため、2.9 系を使っています。
+- **証明書エラー**: ネットワークによっては、Gradle がライブラリを取得するときに証明書エラー（`PKIX path building failed`）が起こります。macOS では、OS の証明書を使う次の指定を試してください。
+
+  ```bash
+  ./gradlew "-Dorg.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8 -Djavax.net.ssl.trustStoreType=KeychainStore" :app:testDebugUnitTest
+  ```
 
 ## アーキテクチャとパッケージ構成
 機能単位でパッケージを分割し、関心の分離を徹底しています。
@@ -72,7 +78,10 @@ net.eggc.ryoikumemo/
 
 - **ユニットテスト**: ロジックの検証は JVM 上で高速に実行します。対象は `app/src/test/` です。
 - **インストルメンテーションテスト (Android Test)**: Repository 等、実機/エミュレータが必要なテスト。`FirestoreEmulatorRule` を使用し、テスト実行時にデータをクリアしてエミュレータ上で行います。
-- **カバレッジ (Jacoco)**: `./gradlew :app:jacocoTestReport`。レポートは `app/build/` 配下に作成します。
+- **ViewModel のテスト**: `MainDispatcherRule` と `fake/Fakes.kt` の偽の Repository を使います。ViewModel は Rule が動いた後に作ってください。テストクラスのプロパティで直接作ると失敗します。
+- **仮想デバイスでの確認**: エミュレータに `-read-only` を付けて起動すると、仮想デバイスのデータを変えずに試せます。
+- **カバレッジ (Jacoco)**: `./gradlew :app:jacocoTestReport`。レポートは `app/build/` 配下に作成します。ただしクラスの参照先が AGP 組み込みの Kotlin に対応しておらず、直すまで正しい値は出ません。
+- **CI**: 全ブランチの push で、単体テストと Android テストを別のジョブで実行します。Firebase CLI は版を固定しています。上げるときは、エミュレータに必要な JDK の版も確認してください。
 
 ## セキュリティ
 - `firestore.rules` を正とします。コレクションやフィールド、共有の仕組みを変えるときは、ルールも見直してください。
@@ -100,6 +109,9 @@ net.eggc.ryoikumemo/
 - **非推奨 API への対応**:
   - `ClickableText` ではなく `Text` と `AnnotatedString` のリンク機能を使用。
 - **エラーハンドリング**: Firestore の権限エラー等でアプリがクラッシュしないよう、リスナー内での安全な空リスト返却を徹底。
+- **購読した空リストの扱い**: 購読の値は、エラー時の空リストや古いキャッシュのことがあります。空であることを理由にデータを作る・切り替える処理は、取り直して確かめてから行います（例: `NoteSession`）。
+- **選択中のノート**: 記録の入力中に保存先が変わらないよう、自動で選び直すのは起動時とノート画面だけにします。
+- **端末の設定**: DataStore は同じファイルに複数作ると壊れるため、`appPreferencesDataStore` から取得します。キーの名前は、以前の設定を引き継ぐために変えないでください。
 
 ## タイムライン同期
 Firestore の読み取りを減らすため、差分同期にしています。無料枠はアプリの全利用者で共有します。
@@ -111,7 +123,8 @@ Firestore の読み取りを減らすため、差分同期にしています。�
 - **表示の元は Room だけ**: 画面は Room の月次データを監視します。
 - **差分の購読**: ノートごとの同期済み位置（`timeline_cursors`）より後に `updatedAt` が更新された記録を購読します。位置はサーバーで確認できた通知でのみ進めます。
 - **初回**: 位置が無いノートは全件を取得します。`updatedAt` が無い古い記録もここで取り込みます。
-- **保存・削除**: Room に先に反映し、Firestore への書き込みはサーバーの応答を待ちません。
+- **保存・削除**: Room に先に反映し、Firestore への書き込みはサーバーの応答を待ちません。画面を離れても両方の書き込みが終わるまで中断しません。
+- **日時の変更**: 日時が記録の識別子なので、別のドキュメントへの移動になります。元の記録だけが消えないよう、`updateStamp` で保存と削除を1つの書き込みにまとめます。
 - **削除**: ドキュメントは消さず、`itemType` を `deleted` にして本文を空にします。物理削除は他の端末に伝わりません。
 - **記録を更新する処理**: `updatedAt` に必ずサーバー時刻を入れます。入れないと他の端末に反映されません。
 - **Room の定義変更**: 中身は Firestore から取り直せるため、移行処理は書かず作り直します。
