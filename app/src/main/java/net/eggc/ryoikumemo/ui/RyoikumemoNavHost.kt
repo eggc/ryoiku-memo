@@ -145,6 +145,7 @@ fun RyoikumemoNavHost(
                 viewModel = viewModel {
                     ReviewViewModel(
                         container.timelineRepository,
+                        container.roomClimateRepository,
                         container.appPreferences,
                         currentNote,
                         createPdf = { month, items, types ->
@@ -174,6 +175,7 @@ fun RyoikumemoNavHost(
                     container.noteSession.notes,
                     exportCsv = container.csvExportManager::exportCsv,
                     importCsv = container.csvImportManager::importCsv,
+                    importSwitchBotCsv = container.switchBotImportManager::importCsv,
                 )
             }
             SettingsScreen(

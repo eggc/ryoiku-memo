@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -21,12 +22,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import net.eggc.ryoikumemo.data.RoomClimateDay
 import net.eggc.ryoikumemo.data.StampType
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +42,8 @@ fun GraphMonthPage(
     items: Flow<List<TimelineItem>?>,
     month: LocalDate,
     selectedTypes: Set<StampType>,
+    roomClimate: Flow<List<RoomClimateDay>?>,
+    roomMetric: RoomMetric?,
 ) {
     val timelineItems by items.collectAsState(initial = null)
 
@@ -44,6 +51,11 @@ fun GraphMonthPage(
 
     val marks = remember(timelineItems, selectedTypes) {
         buildGraphMarks(timelineItems ?: emptyList(), month, selectedTypes)
+    }
+
+    val roomDays by roomClimate.collectAsState(initial = null)
+    val roomLines = remember(roomDays, roomMetric) {
+        roomMetric?.let { buildRoomLines(roomDays.orEmpty(), month, it) }
     }
 
     val yAxisLabelWidth = 30.dp
@@ -58,11 +70,20 @@ fun GraphMonthPage(
         }
     } else {
         Column(modifier = Modifier.fillMaxSize()) {
+            if (roomMetric != null && roomDays != null) {
+                Text(
+                    text = roomLines?.let { "${roomMetric.label} ${it.min}〜${it.max}${roomMetric.unit}" }
+                        ?: "この月の${roomMetric.label}のデータはありません",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
             SleepChartHeader(yAxisLabelWidth, rightPadding, headerHeight)
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 SleepChartBody(
                     sleepData = sleepData,
                     marks = marks,
+                    roomSegments = roomLines?.segments.orEmpty(),
                     month = month,
                     yAxisLabelWidth = yAxisLabelWidth,
                     rightPadding = rightPadding,
@@ -105,6 +126,7 @@ private fun SleepChartHeader(yAxisLabelWidth: Dp, rightPadding: Dp, headerHeight
 private fun SleepChartBody(
     sleepData: Map<Int, List<Pair<Float, Float>>>,
     marks: Map<Int, List<GraphMark>>,
+    roomSegments: Map<Int, List<List<RoomPoint>>>,
     month: LocalDate,
     yAxisLabelWidth: Dp,
     rightPadding: Dp,
@@ -113,6 +135,7 @@ private fun SleepChartBody(
 ) {
     val textColor = MaterialTheme.colorScheme.onSurface
     val primaryColor = MaterialTheme.colorScheme.primary
+    val roomLineColor = MaterialTheme.colorScheme.error
     val daysInMonth = month.lengthOfMonth()
     val totalCanvasHeight = (dayHeight * daysInMonth) + bottomPadding
     val markBackground = MaterialTheme.colorScheme.surface
@@ -175,6 +198,30 @@ private fun SleepChartBody(
                     end = Offset(endX, y),
                     strokeWidth = 72f
                 )
+            }
+        }
+
+        // 睡眠の帯の上でも見えるように、背景色で縁取る
+        val roomLineHeight = dayHeightPx * 0.8f
+        roomSegments.forEach { (day, segments) ->
+            segments.forEach { points ->
+                val offsets = points.map {
+                    Offset(
+                        x = yAxisLabelWidth.toPx() + (it.minutes / (24f * 60)) * graphWidth,
+                        y = day * dayHeightPx + (0.5f - it.level) * roomLineHeight,
+                    )
+                }
+                listOf(markBackground to 4.dp, roomLineColor to 2.dp).forEach { (color, width) ->
+                    if (offsets.size == 1) {
+                        drawCircle(color = color, radius = width.toPx(), center = offsets.first())
+                    } else {
+                        val path = Path().apply {
+                            moveTo(offsets.first().x, offsets.first().y)
+                            offsets.drop(1).forEach { lineTo(it.x, it.y) }
+                        }
+                        drawPath(path, color, style = Stroke(width.toPx(), join = StrokeJoin.Round))
+                    }
+                }
             }
         }
 

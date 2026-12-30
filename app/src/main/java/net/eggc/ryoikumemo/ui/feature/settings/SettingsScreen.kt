@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -69,6 +70,7 @@ fun SettingsScreen(
 
     var showExportDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showSwitchBotDialog by remember { mutableStateOf(false) }
 
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
@@ -77,6 +79,10 @@ fun SettingsScreen(
     val importContentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
         onResult = viewModel::importFrom,
+    )
+    val switchBotLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+        onResult = viewModel::importSwitchBotFrom,
     )
 
     if (showExportDialog) {
@@ -101,6 +107,19 @@ fun SettingsScreen(
                 viewModel.selectNote(it)
                 importContentLauncher.launch("text/*")
                 showImportDialog = false
+            }
+        )
+    }
+
+    if (showSwitchBotDialog) {
+        NoteSelectionDialog(
+            title = "インポート先のノートを選択",
+            notes = uiState.notes,
+            onDismiss = { showSwitchBotDialog = false },
+            onNoteSelected = {
+                viewModel.selectNote(it)
+                switchBotLauncher.launch("text/*")
+                showSwitchBotDialog = false
             }
         )
     }
@@ -160,6 +179,21 @@ fun SettingsScreen(
                             Icon(Icons.Default.FileUpload, contentDescription = null)
                             Spacer(modifier = Modifier.width(16.dp))
                             Text(text = "CSVインポート", modifier = Modifier.weight(1f))
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                        }
+                        HorizontalDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showSwitchBotDialog = true
+                                }
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Thermostat, contentDescription = null)
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Text(text = "SwitchBotの室温・湿度をインポート", modifier = Modifier.weight(1f))
                             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                         }
                     }

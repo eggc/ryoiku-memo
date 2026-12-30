@@ -25,6 +25,7 @@ class SettingsViewModel(
     notes: StateFlow<List<Note>>,
     private val exportCsv: suspend (Uri, Note) -> Result<Unit>,
     private val importCsv: suspend (Uri, Note) -> Result<Int>,
+    private val importSwitchBotCsv: suspend (Uri, Note) -> Result<Int>,
 ) : ViewModel() {
     val uiState: StateFlow<SettingsUiState> = combine(authRepository.currentUser, notes, ::SettingsUiState)
         .stateIn(viewModelScope, WhileUiSubscribed, SettingsUiState(authRepository.currentUser.value, notes.value))
@@ -46,6 +47,10 @@ class SettingsViewModel(
 
     fun importFrom(uri: Uri?) = withSelectedNote(uri) { selectedUri, note ->
         importCsv(selectedUri, note).map { count -> "${count}件のデータをインポートしました" }
+    }
+
+    fun importSwitchBotFrom(uri: Uri?) = withSelectedNote(uri) { selectedUri, note ->
+        importSwitchBotCsv(selectedUri, note).map { days -> "${days}日分の室温・湿度をインポートしました" }
     }
 
     private fun withSelectedNote(uri: Uri?, block: suspend (Uri, Note) -> Result<String>) {

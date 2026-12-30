@@ -36,6 +36,10 @@ service cloud.firestore {
           allow read, write: if isOwner(userId) || isSubscribed(userId, noteId);
         }
 
+        match /room_climate/{date} {
+          allow read, write: if isOwner(userId) || isSubscribed(userId, noteId);
+        }
+
         match /tasks/{taskId} {
           allow read, write: if isOwner(userId) || isSubscribed(userId, noteId);
         }
