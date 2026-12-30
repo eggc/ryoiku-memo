@@ -11,6 +11,7 @@ import net.eggc.ryoikumemo.data.AppPreferences
 import net.eggc.ryoikumemo.data.AuthRepository
 import net.eggc.ryoikumemo.data.CsvExportManager
 import net.eggc.ryoikumemo.data.CsvImportManager
+import net.eggc.ryoikumemo.data.DataStoreAppPreferences
 import net.eggc.ryoikumemo.data.FirebaseAuthRepository
 import net.eggc.ryoikumemo.data.FirestoreMemoRepository
 import net.eggc.ryoikumemo.data.FirestoreNoteRepository
@@ -19,10 +20,10 @@ import net.eggc.ryoikumemo.data.FirestoreTimelineDataSource
 import net.eggc.ryoikumemo.data.MemoRepository
 import net.eggc.ryoikumemo.data.NoteRepository
 import net.eggc.ryoikumemo.data.NoteSession
-import net.eggc.ryoikumemo.data.SharedAppPreferences
 import net.eggc.ryoikumemo.data.SyncedTimelineRepository
 import net.eggc.ryoikumemo.data.TaskRepository
 import net.eggc.ryoikumemo.data.TimelineRepository
+import net.eggc.ryoikumemo.data.appPreferencesDataStore
 import net.eggc.ryoikumemo.data.local.RyoikuMemoDatabase
 import net.eggc.ryoikumemo.data.local.TimelineLocalDataSource
 import java.io.File
@@ -34,7 +35,7 @@ class AppContainer(context: Context) {
 
     val cacheDir: File = context.cacheDir
 
-    val appPreferences: AppPreferences = SharedAppPreferences(context)
+    val appPreferences: AppPreferences = DataStoreAppPreferences(context.appPreferencesDataStore)
     val authRepository: AuthRepository = FirebaseAuthRepository(Firebase.auth)
     val noteRepository: NoteRepository = FirestoreNoteRepository(Firebase.firestore, Firebase.auth)
     val taskRepository: TaskRepository = FirestoreTaskRepository(Firebase.firestore)
