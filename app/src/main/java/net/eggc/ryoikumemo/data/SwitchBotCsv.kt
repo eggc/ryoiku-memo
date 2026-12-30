@@ -1,14 +1,16 @@
 package net.eggc.ryoikumemo.data
 
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.time.temporal.ChronoUnit
 
 private val DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm[:ss]")
 
 /**
  * SwitchBot の温湿度計が書き出した CSV を日ごとに分ける。形式が違えば null を返し、読み取れない行は除く。
- * グラフには1時間ごとで足りるので、1時間に複数の計測があれば最初の1件だけを残す。
+ * グラフには1時間ごとで足りるので、計測を最も近い正時の値とみなし、重なれば正時に近いほうを残す。
  */
 fun parseSwitchBotCsv(csv: String): List<RoomClimateDay>? {
     val rows = parseCsvRows(csv.removePrefix("\uFEFF"))
@@ -20,25 +22,28 @@ fun parseSwitchBotCsv(csv: String): List<RoomClimateDay>? {
     val temperature = column("Temperature_Celsius")
     val humidity = column("Relative_Humidity")
     if (date < 0 || temperature < 0 || humidity < 0) return null
-    val dewPoint = column("DPT")
-    val vaporPressureDeficit = column("VPD")
-    val absoluteHumidity = column("Abs Humidity")
 
     return rows.drop(1)
         .mapNotNull { row ->
             fun number(index: Int) = row.getOrNull(index)?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }
-            val dateTime = row.getOrNull(date)?.let(::parseDateTime) ?: return@mapNotNull null
-            dateTime.toLocalDate() to RoomReading(
-                time = dateTime.toLocalTime().withSecond(0),
+            Measurement(
+                time = row.getOrNull(date)?.let(::parseDateTime) ?: return@mapNotNull null,
                 temperature = number(temperature) ?: return@mapNotNull null,
                 humidity = number(humidity) ?: return@mapNotNull null,
-                dewPoint = number(dewPoint),
-                vaporPressureDeficit = number(vaporPressureDeficit),
-                absoluteHumidity = number(absoluteHumidity),
             )
         }
+        .groupBy { it.nearestHour }
+        .toSortedMap()
+        .map { (hour, measurements) ->
+            val nearest = measurements.minBy { Duration.between(hour, it.time).abs() }
+            hour.toLocalDate() to RoomReading(hour.hour, nearest.temperature, nearest.humidity)
+        }
         .groupBy({ it.first }, { it.second })
-        .map { (day, readings) -> RoomClimateDay(day, readings.sortedBy { it.time }.distinctBy { it.time.hour }) }
+        .map { (day, readings) -> RoomClimateDay(day, readings) }
+}
+
+private class Measurement(val time: LocalDateTime, val temperature: Double, val humidity: Double) {
+    val nearestHour: LocalDateTime = time.plusMinutes(30).truncatedTo(ChronoUnit.HOURS)
 }
 
 private fun parseDateTime(text: String): LocalDateTime? = try {

@@ -207,7 +207,7 @@ private fun SleepChartBody(
             segments.forEach { points ->
                 val offsets = points.map {
                     Offset(
-                        x = yAxisLabelWidth.toPx() + (it.minutes / (24f * 60)) * graphWidth,
+                        x = yAxisLabelWidth.toPx() + (it.hour / 24f) * graphWidth,
                         y = day * dayHeightPx + (0.5f - it.level) * roomLineHeight,
                     )
                 }

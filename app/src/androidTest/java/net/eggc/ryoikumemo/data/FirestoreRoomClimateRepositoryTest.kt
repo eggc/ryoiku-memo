@@ -10,7 +10,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
-import java.time.LocalTime
 
 @RunWith(AndroidJUnit4::class)
 class FirestoreRoomClimateRepositoryTest {
@@ -21,8 +20,8 @@ class FirestoreRoomClimateRepositoryTest {
     private lateinit var ownerId: String
     private lateinit var noteId: String
 
-    private val first = RoomReading(LocalTime.of(0, 5), 27.6, 50.0, 16.2, 1.85, 13.3)
-    private val second = RoomReading(LocalTime.of(23, 5), 27.5, 49.0)
+    private val first = RoomReading(0, 27.6, 50.0)
+    private val second = RoomReading(23, 27.5, 49.0)
 
     @Before
     fun setUp() = runBlocking {

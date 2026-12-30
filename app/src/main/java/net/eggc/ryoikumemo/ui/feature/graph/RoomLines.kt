@@ -7,7 +7,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 /** 計測がこれより長く途切れていたら、線をつながない */
-private const val MAX_GAP_MINUTES = 120
+private const val MAX_GAP_HOURS = 2
 
 enum class RoomMetric(val label: String, val unit: String, val valueOf: (RoomReading) -> Double) {
     TEMPERATURE("室温", "℃", RoomReading::temperature),
@@ -15,7 +15,7 @@ enum class RoomMetric(val label: String, val unit: String, val valueOf: (RoomRea
 }
 
 /** [level] は月の下限を 0、上限を 1 とした高さ */
-data class RoomPoint(val minutes: Int, val level: Float)
+data class RoomPoint(val hour: Int, val level: Float)
 
 /** [segments] は日ごとの折れ線。計測が途切れたところで分ける */
 data class RoomLines(val min: Int, val max: Int, val segments: Map<Int, List<List<RoomPoint>>>)
@@ -35,9 +35,9 @@ fun buildRoomLines(days: List<RoomClimateDay>, month: LocalDate, metric: RoomMet
         val points = day.readings
             .map { reading ->
                 val level = (metric.valueOf(reading) - min) / (max - min)
-                RoomPoint(reading.time.hour * 60 + reading.time.minute, level.toFloat())
+                RoomPoint(reading.hour, level.toFloat())
             }
-            .sortedBy { it.minutes }
+            .sortedBy { it.hour }
         day.date.dayOfMonth to splitAtGaps(points)
     }
     return RoomLines(min, max, segments)
@@ -47,7 +47,7 @@ private fun splitAtGaps(points: List<RoomPoint>): List<List<RoomPoint>> {
     val segments = mutableListOf<MutableList<RoomPoint>>()
     points.forEach { point ->
         val last = segments.lastOrNull()
-        if (last == null || point.minutes - last.last().minutes > MAX_GAP_MINUTES) {
+        if (last == null || point.hour - last.last().hour > MAX_GAP_HOURS) {
             segments.add(mutableListOf(point))
         } else {
             last.add(point)

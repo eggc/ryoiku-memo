@@ -4,46 +4,35 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
-import java.time.LocalTime
 
 private const val HEADER = "Date,Temperature_Celsius(℃),Relative_Humidity(%),DPT(℃),VPD(kPa),Abs Humidity(g/m³)"
 
 class SwitchBotCsvTest {
     @Test
-    fun groupsReadingsByDay() {
-        val csv = "\uFEFF$HEADER\r\n2023-06-21 15:52,27.6,50,16.2,1.85,13.30\r\n2023-06-21 16:52,27.5,49,15.8,1.87,12.96\r\n" +
-            "2023-06-22 00:52,27.3,51,16.3,1.78,13.34\r\n"
+    fun groupsReadingsByDayOfNearestHour() {
+        val csv = "\uFEFF$HEADER\r\n2023-06-21 15:52,27.6,50,16.2,1.85,13.30\r\n2023-06-21 17:29,27.5,49,15.8,1.87,12.96\r\n" +
+            "2023-06-21 23:30,27.3,51,16.3,1.78,13.34\r\n"
 
         val expected = listOf(
-            RoomClimateDay(
-                LocalDate.of(2023, 6, 21),
-                listOf(
-                    RoomReading(LocalTime.of(15, 52), 27.6, 50.0, 16.2, 1.85, 13.30),
-                    RoomReading(LocalTime.of(16, 52), 27.5, 49.0, 15.8, 1.87, 12.96),
-                ),
-            ),
-            RoomClimateDay(
-                LocalDate.of(2023, 6, 22),
-                listOf(RoomReading(LocalTime.of(0, 52), 27.3, 51.0, 16.3, 1.78, 13.34)),
-            ),
+            RoomClimateDay(LocalDate.of(2023, 6, 21), listOf(RoomReading(16, 27.6, 50.0), RoomReading(17, 27.5, 49.0))),
+            RoomClimateDay(LocalDate.of(2023, 6, 22), listOf(RoomReading(0, 27.3, 51.0))),
         )
         assertEquals(expected, parseSwitchBotCsv(csv))
     }
 
     @Test
-    fun keepsFirstReadingOfEachHour() {
-        val csv = "$HEADER\n2023-06-21 15:54,3,50,,,\n2023-06-21 15:24,1,50,,,\n2023-06-21 16:09,4,50,,,\n2023-06-22 15:39,5,50,,,"
+    fun keepsReadingNearestToHour() {
+        val csv = "$HEADER\n2023-06-21 15:24,4,50,,,\n2023-06-21 15:09,3,50,,,\n2023-06-21 14:54,2,50,,,\n2023-06-21 14:39,1,50,,,"
 
-        val times = parseSwitchBotCsv(csv)?.map { day -> day.readings.map { it.time } }
-
-        assertEquals(listOf(listOf(LocalTime.of(15, 24), LocalTime.of(16, 9)), listOf(LocalTime.of(15, 39))), times)
+        val expected = RoomClimateDay(LocalDate.of(2023, 6, 21), listOf(RoomReading(15, 2.0, 50.0)))
+        assertEquals(listOf(expected), parseSwitchBotCsv(csv))
     }
 
     @Test
     fun skipsUnreadableRows() {
-        val csv = "$HEADER\nbroken\n2023-06-21 15:52,,50,,,\n2023-06-21 16:52,27.5,49,,,\n"
+        val csv = "$HEADER\nbroken\n2023-06-21 15:52,,50,,,\n2023-06-21 17:00,27.5,49,,,\n"
 
-        val expected = RoomClimateDay(LocalDate.of(2023, 6, 21), listOf(RoomReading(LocalTime.of(16, 52), 27.5, 49.0)))
+        val expected = RoomClimateDay(LocalDate.of(2023, 6, 21), listOf(RoomReading(17, 27.5, 49.0)))
         assertEquals(listOf(expected), parseSwitchBotCsv(csv))
     }
 

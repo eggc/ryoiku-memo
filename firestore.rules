@@ -36,7 +36,7 @@ service cloud.firestore {
           allow read, write: if isOwner(userId) || isSubscribed(userId, noteId);
         }
 
-        match /room_climate/{date} {
+        match /room_climate/{month} {
           allow read, write: if isOwner(userId) || isSubscribed(userId, noteId);
         }
 
