@@ -276,9 +276,10 @@ class MainViewModel(context: Context) : ViewModel() {
 
         viewModelScope.launch {
             if (_isEditingExisting.value) {
-                timelineRepo.deleteTimelineItem(note.ownerId, note.id, currentStamp)
+                timelineRepo.updateStamp(note.ownerId, note.id, currentStamp, noteText, timestamp)
+            } else {
+                timelineRepo.saveStamp(note.ownerId, note.id, currentStamp.type, noteText, timestamp)
             }
-            timelineRepo.saveStamp(note.ownerId, note.id, currentStamp.type, noteText, timestamp)
             leaveGuard.hasUnsavedChanges = false
             _editingStamp.value = null
             _isCopyingStamp.value = false

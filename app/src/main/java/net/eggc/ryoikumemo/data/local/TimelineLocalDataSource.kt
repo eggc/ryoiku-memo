@@ -47,6 +47,10 @@ class TimelineLocalDataSource(
         stampDao.deleteByTimestamp(ownerId, noteId, timestamp)
     }
 
+    suspend fun replace(ownerId: String, noteId: String, oldTimestamp: Long, item: StampItem) {
+        stampDao.replace(oldTimestamp, item.toEntity(ownerId, noteId))
+    }
+
     suspend fun getCursor(ownerId: String, noteId: String): Long? {
         return cursorDao.get(ownerId, noteId)
     }
