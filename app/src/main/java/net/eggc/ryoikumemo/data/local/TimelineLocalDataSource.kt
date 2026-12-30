@@ -26,6 +26,10 @@ class TimelineLocalDataSource(
             .map { entities -> entities.map { it.toModel() } }
     }
 
+    suspend fun getAll(ownerId: String, noteId: String): List<StampItem> {
+        return stampDao.listAll(ownerId, noteId).map { it.toModel() }
+    }
+
     suspend fun getSince(ownerId: String, noteId: String, fromTimestamp: Long): List<StampItem> {
         return stampDao.listSince(ownerId, noteId, fromTimestamp).map { it.toModel() }
     }

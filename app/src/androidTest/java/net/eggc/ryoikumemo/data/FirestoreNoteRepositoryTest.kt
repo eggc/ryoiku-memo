@@ -89,7 +89,7 @@ class FirestoreNoteRepositoryTest {
         assertTrue(notes.isEmpty())
 
         // 削除後にタイムラインが空になっていることを確認
-        val items = timelineDataSource.getAllStampItems(ownerId, note.id)
+        val items = timelineDataSource.fetchChanges(ownerId, note.id, cursor = null).upserts
         assertTrue("Timeline should be cleared", items.isEmpty())
     }
 

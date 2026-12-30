@@ -2,6 +2,7 @@ package net.eggc.ryoikumemo.data
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.util.Log
 
 class CsvExportManager(
@@ -30,7 +31,18 @@ class CsvExportManager(
             Result.success(Unit)
         } catch (e: Exception) {
             Log.e(tag, "Error during CSV export", e)
+            deleteIfEmpty(uri)
             Result.failure(e)
+        }
+    }
+
+    /** 保存先を選んだ時点で空のファイルができている。上書き先に選ばれた既存のファイルは消さない */
+    private fun deleteIfEmpty(uri: Uri) {
+        try {
+            val size = context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+            if (size == 0L) DocumentsContract.deleteDocument(context.contentResolver, uri)
+        } catch (e: Exception) {
+            Log.e(tag, "Failed to delete the empty file", e)
         }
     }
 }
