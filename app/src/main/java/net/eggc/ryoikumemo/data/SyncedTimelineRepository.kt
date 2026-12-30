@@ -71,7 +71,9 @@ class SyncedTimelineRepository(
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     override suspend fun getAllStampItems(ownerId: String, noteId: String): List<StampItem> {
-        return remote.getAllStampItems(ownerId, noteId)
+        val changes = remote.fetchChanges(ownerId, noteId, local.getCursor(ownerId, noteId))
+        local.apply(ownerId, noteId, changes)
+        return local.getAll(ownerId, noteId)
     }
 
     override suspend fun getStampItemsSince(ownerId: String, noteId: String, fromTimestamp: Long): List<StampItem> {

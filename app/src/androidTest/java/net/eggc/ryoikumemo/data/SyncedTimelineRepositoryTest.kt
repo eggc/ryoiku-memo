@@ -3,7 +3,9 @@ package net.eggc.ryoikumemo.data
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +20,7 @@ import net.eggc.ryoikumemo.rule.FirestoreEmulatorRule
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -82,6 +85,21 @@ class SyncedTimelineRepositoryTest {
         remoteDocument(timestamp).set(data).await()
     }
 
+    /** 送信中に読むと書き込む前の内容が返ることがあるので、送信が終わってから読む */
+    private suspend fun readRemote(timestamp: Long): DocumentSnapshot {
+        emulatorRule.db.waitForPendingWrites().await()
+        return remoteDocument(timestamp).get(Source.SERVER).await()
+    }
+
+    /** サーバーに保存された、削除されていない記録の内容 */
+    private suspend fun remoteNotes(): List<String?> {
+        emulatorRule.db.waitForPendingWrites().await()
+        return emulatorRule.db.collection("users").document(ownerId)
+            .collection("notes").document(noteId)
+            .collection("timeline").orderBy("timestamp").get(Source.SERVER).await()
+            .documents.filter { it.getString("itemType") == "stamp" }.map { it.getString("note") }
+    }
+
     private suspend fun awaitNotes(vararg expected: String) {
         withTimeout(10_000) {
             repository.getTimelineItemsForMonthFlow(ownerId, noteId, month)
@@ -132,7 +150,7 @@ class SyncedTimelineRepositoryTest {
         repository.deleteTimelineItem(ownerId, noteId, item)
 
         assertNull(repository.getStampItem(ownerId, noteId, item.timestamp))
-        val document = remoteDocument(item.timestamp).get().await()
+        val document = readRemote(item.timestamp)
         assertEquals("deleted", document.getString("itemType"))
         assertEquals("", document.getString("note"))
         assertEquals(emptyList<StampItem>(), repository.getAllStampItems(ownerId, noteId))
@@ -161,7 +179,7 @@ class SyncedTimelineRepositoryTest {
         repository.saveStamp(ownerId, noteId, StampType.FUN, "first", 100L)
         repository.saveStamp(ownerId, noteId, StampType.FUN, "second", 100L)
 
-        assertEquals(listOf("first", "second"), repository.getAllStampItems(ownerId, noteId).map { it.note })
+        assertEquals(listOf("first", "second"), remoteNotes())
     }
 
     @Test
@@ -172,7 +190,7 @@ class SyncedTimelineRepositoryTest {
         repository.updateStamp(ownerId, noteId, original, "after", 100L)
 
         assertEquals("after", repository.getStampItem(ownerId, noteId, 100L)?.note)
-        assertEquals(listOf("after"), repository.getAllStampItems(ownerId, noteId).map { it.note })
+        assertEquals(listOf("after"), remoteNotes())
     }
 
     @Test
@@ -184,8 +202,8 @@ class SyncedTimelineRepositoryTest {
 
         assertNull(repository.getStampItem(ownerId, noteId, 100L))
         assertEquals("after", repository.getStampItem(ownerId, noteId, 201L)?.note)
-        assertEquals("deleted", remoteDocument(100L).get().await().getString("itemType"))
-        assertEquals(listOf("another", "after"), repository.getAllStampItems(ownerId, noteId).map { it.note })
+        assertEquals("deleted", readRemote(100L).getString("itemType"))
+        assertEquals(listOf("another", "after"), remoteNotes())
     }
 
     @Test
@@ -196,6 +214,47 @@ class SyncedTimelineRepositoryTest {
             listOf(StampItem(200L, StampType.FUN, "Fun 2"), StampItem(100L, StampType.FUN, "Fun 1")),
         )
 
-        assertEquals(listOf("Fun 1", "Fun 2"), repository.getAllStampItems(ownerId, noteId).map { it.note })
+        assertEquals(listOf("Fun 1", "Fun 2"), remoteNotes())
+    }
+
+    private suspend fun allNotes() = repository.getAllStampItems(ownerId, noteId).map { it.note }
+
+    @Test
+    fun getAllStampItems_includesChangesOfOtherDevices() = runBlocking {
+        writeRemote(millis(2), "second")
+        writeRemote(millis(1), "first")
+        assertEquals(listOf("first", "second"), allNotes())
+
+        writeRemote(millis(3), "third")
+        writeRemote(millis(1), "", itemType = "deleted")
+
+        assertEquals(listOf("second", "third"), allNotes())
+    }
+
+    @Test
+    fun getAllStampItems_readsOnlyChangesAfterFirstSync() = runBlocking {
+        writeRemote(millis(1), "first")
+        assertEquals(listOf("first"), allNotes())
+
+        // 差分の条件に合わない記録が含まれなければ、全件を読み直していない
+        writeRemote(millis(2), "without updatedAt", updatedAt = false)
+
+        assertEquals(listOf("first"), allNotes())
+    }
+
+    @Test
+    fun getAllStampItems_failsWhenOffline() = runBlocking {
+        emulatorRule.db.waitForPendingWrites().await()
+        emulatorRule.db.disableNetwork().await()
+        try {
+            val result = runCatching { repository.getAllStampItems(ownerId, noteId) }
+            assertTrue(result.exceptionOrNull() is ServerUnavailableException)
+
+            repository.saveStamp(ownerId, noteId, StampType.MEMO, "unsent", millis(1))
+            val resultWithUnsent = runCatching { repository.getAllStampItems(ownerId, noteId) }
+            assertTrue(resultWithUnsent.exceptionOrNull() is ServerUnavailableException)
+        } finally {
+            emulatorRule.db.enableNetwork().await()
+        }
     }
 }

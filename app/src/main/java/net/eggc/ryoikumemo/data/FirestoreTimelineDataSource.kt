@@ -8,15 +8,19 @@ import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.util.Date
 
 private const val TAG = "TimelineRemote"
@@ -28,6 +32,7 @@ private const val ITEM_TYPE_DELETED = "deleted"
 /** サーバー時刻の反映順が前後しても取りこぼさないための重なり */
 private const val CURSOR_OVERLAP_MS = 60_000L
 private const val BATCH_SIZE = 500
+private const val PENDING_WRITES_TIMEOUT_MS = 10_000L
 
 /**
  * サーバーから届いた差分
@@ -39,6 +44,9 @@ data class TimelineChanges(
     val deletedTimestamps: List<Long>,
     val cursor: Long?,
 )
+
+class ServerUnavailableException(cause: Throwable? = null) :
+    IOException("サーバーに接続できません。通信できる場所でもう一度お試しください", cause)
 
 /** タイムラインの Firestore 読み書き */
 class FirestoreTimelineDataSource(
@@ -53,15 +61,7 @@ class FirestoreTimelineDataSource(
 
     /** cursor より後に更新された記録を購読する。cursor が null の場合は全件 */
     fun observeChanges(ownerId: String, noteId: String, cursor: Long?): Flow<TimelineChanges> = callbackFlow {
-        val collection = timelineCollection(ownerId, noteId)
-        val query = if (cursor == null) {
-            collection
-        } else {
-            val since = Date((cursor - CURSOR_OVERLAP_MS).coerceAtLeast(0L))
-            collection.whereGreaterThanOrEqualTo("updatedAt", Timestamp(since))
-        }
-
-        val registration = query.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+        val registration = changesQuery(ownerId, noteId, cursor).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
             if (error != null) {
                 close(error)
             } else if (snapshot != null) {
@@ -70,6 +70,24 @@ class FirestoreTimelineDataSource(
         }
         awaitClose { registration.remove() }
     }.buffer(Channel.UNLIMITED)
+
+    /** [observeChanges] と同じ範囲を1度だけ取得する。サーバーに確認できなければ [ServerUnavailableException] を投げる */
+    suspend fun fetchChanges(ownerId: String, noteId: String, cursor: Long?): TimelineChanges = try {
+        // 送信中に読むと書き込む前の内容が返ることがあり、端末の記録が古い内容に戻ってしまう
+        withTimeoutOrNull(PENDING_WRITES_TIMEOUT_MS) { db.waitForPendingWrites().await() ?: Unit }
+            ?: throw ServerUnavailableException()
+        toChanges(changesQuery(ownerId, noteId, cursor).get(Source.SERVER).await())
+    } catch (e: FirebaseFirestoreException) {
+        if (e.code == FirebaseFirestoreException.Code.UNAVAILABLE) throw ServerUnavailableException(e)
+        throw e
+    }
+
+    private fun changesQuery(ownerId: String, noteId: String, cursor: Long?): Query {
+        val collection = timelineCollection(ownerId, noteId)
+        if (cursor == null) return collection
+        val since = Date((cursor - CURSOR_OVERLAP_MS).coerceAtLeast(0L))
+        return collection.whereGreaterThanOrEqualTo("updatedAt", Timestamp(since))
+    }
 
     private fun toChanges(snapshot: QuerySnapshot): TimelineChanges {
         // 送信待ちの書き込みは端末側に反映済みなので除く。
@@ -105,16 +123,6 @@ class FirestoreTimelineDataSource(
             note = doc.getString("note") ?: "",
             operatorName = doc.getString("operatorName"),
         )
-    }
-
-    suspend fun getAllStampItems(ownerId: String, noteId: String): List<StampItem> {
-        return timelineCollection(ownerId, noteId)
-            .whereEqualTo("itemType", ITEM_TYPE_STAMP)
-            .orderBy("timestamp", Query.Direction.ASCENDING)
-            .get()
-            .await()
-            .documents
-            .mapNotNull { toStamp(it) }
     }
 
     // 書き込みはサーバーの応答を待たない。圏外では Firestore が保持して後で送信する

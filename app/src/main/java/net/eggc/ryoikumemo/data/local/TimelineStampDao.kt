@@ -50,6 +50,16 @@ interface TimelineStampDao {
     )
     suspend fun listSince(ownerId: String, noteId: String, fromTimestamp: Long): List<TimelineStampEntity>
 
+    @Query(
+        """
+        SELECT * FROM timeline_stamps
+        WHERE owner_id = :ownerId
+          AND note_id = :noteId
+        ORDER BY timestamp
+        """
+    )
+    suspend fun listAll(ownerId: String, noteId: String): List<TimelineStampEntity>
+
     @Upsert
     suspend fun upsert(entity: TimelineStampEntity)
 
