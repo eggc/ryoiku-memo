@@ -25,9 +25,6 @@
 # 設計・構成の知見
 
 ## 実行環境
-- **Java**: 21
-- **Android Gradle Plugin (AGP)**: 8.5.0 以上
-- **Gradle**: 8.13 以上
 - **ビルド設定**: `gradle/gradle-daemon-jvm.properties` によりビルド環境の JDK を 21 に固定しています。
 - **ライブラリの版**: 新しい版は、今より高い compileSdk や AGP を求めることがあります。上げる前に要件を確認してください。例えば navigation-compose 2.10 系は compileSdk 37 と AGP 9.1 以上が必要なため、2.9 系を使っています。
 - **証明書エラー**: ネットワークによっては、Gradle がライブラリを取得するときに証明書エラー（`PKIX path building failed`）が起こります。macOS では、OS の証明書を使う次の指定を試してください。
@@ -38,31 +35,9 @@
 
 ## アーキテクチャとパッケージ構成
 機能単位でパッケージを分割し、関心の分離を徹底しています。
-```
-net.eggc.ryoikumemo/
-├── AppContainer.kt         # アプリ全体で1つだけ持つもの（Repository、選択中のノート等）
-├── ui/                     # UIレイヤー
-│   ├── MainViewModel.kt    # 表示中の月と、画面を離れるときの確認
-│   ├── AppDestinations.kt  # ナビゲーション定義
-│   ├── RyoikumemoNavHost.kt # 画面と ViewModel の組み立て
-│   ├── components/         # 共通部品 (MonthSelector等)
-│   └── feature/            # 機能単位のパッケージ。画面と ViewModel を同じ場所に置く
-│       ├── timeline/       # タイムライン画面（Screen, MonthPage, Card等）
-│       ├── stamp/          # きろく入力・ダイアログ
-│       ├── task/           # タスク管理画面
-│       ├── graph/          # グラフ表示ロジック
-│       ├── note/           # ノート切り替え・管理
-│       └── settings/       # 設定・アカウント・規約
-├── data/                   # データレイヤー
-│   ├── NoteSession.kt          # 使えるノートと選択中のノート
-│   ├── NoteRepository.kt       # ノート・共有管理
-│   ├── TimelineRepository.kt   # スタンプ・記録管理
-│   ├── TaskRepository.kt       # タスク管理
-│   ├── Firestore*.kt           # Firestore実装
-│   ├── SyncedTimelineRepository.kt  # Room と Firestore の差分同期
-│   ├── local/                  # Room
-│   └── AppPreferences.kt       # 端末の設定（DataStore）
-```
+
+- 画面と ViewModel は `ui/feature/` の機能ごとのパッケージに、同じ場所に置きます。
+- アプリ全体で1つだけ持つものは `AppContainer` に置きます。
 
 ## 画面の作り方
 - 流れは 画面 → ViewModel → Repository に固定します。画面から Repository や `AppPreferences` を直接使わないでください。
