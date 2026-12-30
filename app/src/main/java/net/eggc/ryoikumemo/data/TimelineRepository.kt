@@ -10,6 +10,8 @@ interface TimelineRepository {
     suspend fun getStampItem(ownerId: String, noteId: String, timestamp: Long): StampItem?
     suspend fun getStampNoteSuggestions(ownerId: String, noteId: String, type: StampType): List<String>
     suspend fun saveStamp(ownerId: String, noteId: String, stampType: StampType, note: String, timestamp: Long = System.currentTimeMillis())
+    /** 記録を書き換える。日時を変えても、途中の失敗で元の記録だけが消えることはない */
+    suspend fun updateStamp(ownerId: String, noteId: String, original: StampItem, note: String, timestamp: Long)
     suspend fun saveStamps(ownerId: String, noteId: String, stamps: List<StampItem>)
     suspend fun deleteTimelineItem(ownerId: String, noteId: String, item: TimelineItem)
 }

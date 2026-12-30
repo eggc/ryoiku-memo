@@ -165,6 +165,30 @@ class SyncedTimelineRepositoryTest {
     }
 
     @Test
+    fun updateStamp_overwritesRecordWhenTimeIsUnchanged() = runBlocking<Unit> {
+        val original = StampItem(100L, StampType.FUN, "before")
+        repository.saveStamps(ownerId, noteId, listOf(original))
+
+        repository.updateStamp(ownerId, noteId, original, "after", 100L)
+
+        assertEquals("after", repository.getStampItem(ownerId, noteId, 100L)?.note)
+        assertEquals(listOf("after"), repository.getAllStampItems(ownerId, noteId).map { it.note })
+    }
+
+    @Test
+    fun updateStamp_movesRecordWithoutOverwritingAnother() = runBlocking<Unit> {
+        val original = StampItem(100L, StampType.FUN, "before")
+        repository.saveStamps(ownerId, noteId, listOf(original, StampItem(200L, StampType.MEMO, "another")))
+
+        repository.updateStamp(ownerId, noteId, original, "after", 200L)
+
+        assertNull(repository.getStampItem(ownerId, noteId, 100L))
+        assertEquals("after", repository.getStampItem(ownerId, noteId, 201L)?.note)
+        assertEquals("deleted", remoteDocument(100L).get().await().getString("itemType"))
+        assertEquals(listOf("another", "after"), repository.getAllStampItems(ownerId, noteId).map { it.note })
+    }
+
+    @Test
     fun saveStamps_bulkSavesData() = runBlocking {
         repository.saveStamps(
             ownerId,

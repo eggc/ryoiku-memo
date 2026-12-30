@@ -2,6 +2,7 @@ package net.eggc.ryoikumemo.data.local
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
@@ -68,6 +69,12 @@ interface TimelineStampDao {
         noteId: String,
         timestamp: Long,
     )
+
+    @Transaction
+    suspend fun replace(oldTimestamp: Long, entity: TimelineStampEntity) {
+        upsert(entity)
+        deleteByTimestamp(entity.ownerId, entity.noteId, oldTimestamp)
+    }
 
     @Query(
         """

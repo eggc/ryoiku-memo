@@ -85,10 +85,26 @@ class SyncedTimelineRepository(
     }
 
     override suspend fun saveStamp(ownerId: String, noteId: String, stampType: StampType, note: String, timestamp: Long) {
-        // 日時が記録の識別子なので、使われていれば別の記録を上書きしないようにずらす
+        val unused = findUnusedTimestamp(ownerId, noteId, timestamp)
+        saveStamps(ownerId, noteId, listOf(StampItem(unused, stampType, note, remote.operatorName)))
+    }
+
+    override suspend fun updateStamp(ownerId: String, noteId: String, original: StampItem, note: String, timestamp: Long) {
+        if (timestamp == original.timestamp) {
+            saveStamps(ownerId, noteId, listOf(StampItem(timestamp, original.type, note, remote.operatorName)))
+            return
+        }
+        val unused = findUnusedTimestamp(ownerId, noteId, timestamp)
+        val updated = StampItem(unused, original.type, note, remote.operatorName)
+        local.replace(ownerId, noteId, original.timestamp, updated)
+        remote.replaceStamp(ownerId, noteId, original, updated)
+    }
+
+    /** 日時が記録の識別子なので、使われていれば別の記録を上書きしないようにずらす */
+    private suspend fun findUnusedTimestamp(ownerId: String, noteId: String, timestamp: Long): Long {
         var unused = timestamp
         while (local.getByTimestamp(ownerId, noteId, unused) != null) unused += 1
-        saveStamps(ownerId, noteId, listOf(StampItem(unused, stampType, note, remote.operatorName)))
+        return unused
     }
 
     override suspend fun saveStamps(ownerId: String, noteId: String, stamps: List<StampItem>) {

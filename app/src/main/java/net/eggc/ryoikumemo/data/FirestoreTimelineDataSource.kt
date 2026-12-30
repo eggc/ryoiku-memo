@@ -140,6 +140,22 @@ class FirestoreTimelineDataSource(
             .logFailure("delete $ownerId/$noteId")
     }
 
+    /** 日時の変更は別のドキュメントへの移動になるので、保存と削除を1つの書き込みにまとめる */
+    fun replaceStamp(ownerId: String, noteId: String, original: StampItem, updated: StampItem) {
+        val timeline = timelineCollection(ownerId, noteId)
+        db.batch()
+            .set(
+                timeline.document(updated.timestamp.toString()),
+                stampMap(ITEM_TYPE_STAMP, updated.timestamp, updated.type, updated.note),
+            )
+            .set(
+                timeline.document(original.timestamp.toString()),
+                stampMap(ITEM_TYPE_DELETED, original.timestamp, original.type, ""),
+            )
+            .commit()
+            .logFailure("replace $ownerId/$noteId")
+    }
+
     private fun stampMap(itemType: String, timestamp: Long, type: StampType, note: String) = mapOf(
         "itemType" to itemType,
         "timestamp" to timestamp,
